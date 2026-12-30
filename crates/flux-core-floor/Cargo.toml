@@ -1,0 +1,17 @@
+[package]
+name = "flux-core-floor"
+description = "Throwaway benches that say how fast the core's shape can go, before the core is built"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+memchr = { workspace = true }
+
+[dev-dependencies]
+vte = { workspace = true }
+
+[lints]
+workspace = true

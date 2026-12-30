@@ -10,6 +10,12 @@ repository = "https://github.com/mattCasanova/flux-core"
 publish = false
 
 [workspace.dependencies]
+# Finds a byte in a stretch of them with the CPU's wide instructions,
+# behind a safe call (Matt's yes, 2026-12-30).
+memchr = "2.8"
+# The parser the core is checked against, at the version Flux builds.
+# Named by tests and benches alone (Matt's yes, 2026-12-30).
+vte = { version = "=0.15.0", features = ["ansi"] }
 
 [profile.release]
 overflow-checks = true

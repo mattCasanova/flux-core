@@ -9,6 +9,9 @@ time. The goal is speed, with the screen known to be right.
 ## Where things are
 
 - `crates/flux-core-parser`: the parser, the first stage built.
+- `crates/flux-core-floor`: throwaway benches that say how fast the
+  core's shape can go. Deleted when the core exists.
+  `scripts/bench-floor.sh` runs them.
 - The plan: `~/workspace/flux/plans/core/`. `README.md` there has the
   checklist; `stages.md` says what is built in what order.
 - Flux's checkout is expected beside this one, at `../flux`.
@@ -74,6 +77,7 @@ scripts/check.sh            # everything: what CI runs
 scripts/check.sh --commit   # gitleaks, format, clippy, --lib --bins
 scripts/check.sh --push     # the same fast gate as a commit
 scripts/drift.sh            # where a copy of Flux's checks differs
+scripts/bench-floor.sh      # the floor benches, on Flux's three floods
 ```
 
 - The hooks live in `.githooks`, turned on with
