@@ -1,0 +1,6 @@
+# The compiler the core is built and checked with: the one Flux pins,
+# so the two build alike. It moves in Flux first, then here.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-unknown-linux-gnu"]

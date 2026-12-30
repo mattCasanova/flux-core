@@ -1,0 +1,88 @@
+# flux-core
+
+The terminal core for Flux (`github.com/mattCasanova/flux`): a parser
+for what a program writes to a terminal, and a screen with the lines
+that have left it. It is built beside the library Flux uses today
+(`alacritty_terminal`, over `vte`) and takes its place a stage at a
+time. The goal is speed, with the screen known to be right.
+
+## Where things are
+
+- `crates/flux-core-parser`: the parser, the first stage built.
+- The plan: `~/workspace/flux/plans/core/`. `README.md` there has the
+  checklist; `stages.md` says what is built in what order.
+- Flux's checkout is expected beside this one, at `../flux`.
+
+## The core's own rules
+
+- **It knows nothing of Flux.** No Flux crate is named here. The core
+  keeps lines; it knows nothing of blocks, panes or shells' prompts
+  beyond the sequences a shell writes.
+- **It reads no clock.** Whatever turns on the time is handed a
+  moment by its caller.
+- **Nothing is copied** from Alacritty, `vte`, Ghostty or Warp. They
+  are read for ideas. Warp's terminal crate is AGPL: none of it is
+  quoted anywhere, comments and commit messages included.
+- **Each new part is checked against the old part that does its
+  job**, fed the same bytes: the parser against `vte`, the screen
+  against the library's. `vte` and `alacritty_terminal` are named by
+  tests alone and are held at the versions Flux builds.
+- **A claim of speed is a number**: instructions counted on the
+  floods, before and after, by the bench script.
+
+## Unsafe
+
+Matt, 2026-12-30: the core may use `unsafe` where it buys speed, with
+care. Flux itself still may not. The terms (Claude's wording):
+
+- The workspace denies `unsafe`. One small named module may allow
+  it, by `#[expect(unsafe_code, reason = "…")]`; it is not spread
+  through the code.
+- Each use has a bench number beside it that says what it buys, and
+  a safe twin that does the same job. Tests feed both the same bytes
+  and they must agree.
+- Each block says why it is sound (`// SAFETY:`), and does one
+  unsafe thing.
+- Code with `unsafe` in it runs under Miri in CI.
+- Safe first: a use is added when a bench shows the safe way falls
+  short, and not before.
+
+## Code rules
+
+Flux's, as they are in its `CLAUDE.md`:
+
+- Fixed values live in the crate's `constants.rs`, never inline.
+- Errors are values. No `unwrap`/`expect`/`panic!` in shipped code.
+- No comment says what the code does. A comment says why, only when
+  the code cannot. No doc comments on items, no file headers.
+- No bare `as` casts: a conversion is named.
+- A test of what a crate makes public goes in its `tests/` folder.
+  A test of a private function stays at the foot of its file, and
+  those are few and small.
+- An exception to a lint is `#[expect(lint, reason = "…")]`, never
+  `#[allow]`.
+- A new third-party crate waits for Matt's yes. Yes so far: `memchr`;
+  `vte` and `alacritty_terminal` for tests alone.
+- A source file past 400 lines of code warns, and past 500 fails.
+  Tests are not counted.
+- No globals, singletons or mutable statics.
+
+## Checks
+
+```
+scripts/check.sh            # everything: what CI runs
+scripts/check.sh --commit   # gitleaks, format, clippy, --lib --bins
+scripts/check.sh --push     # the same fast gate as a commit
+scripts/drift.sh            # where a copy of Flux's checks differs
+```
+
+- The hooks live in `.githooks`, turned on with
+  `git config core.hooksPath .githooks`.
+- The checks are copies of Flux's, and Flux is the source: a change
+  to a shared check is made in Flux first and copied here in the
+  same sitting. `scripts/drift.sh` warns where they differ.
+- Every warning is an error in the checks.
+- `cargo deny` reads the network: run `scripts/check.sh` outside
+  Claude Code's sandbox.
+- Flux takes the core from git by tag. A tag is cut only from a
+  commit whose checks passed.

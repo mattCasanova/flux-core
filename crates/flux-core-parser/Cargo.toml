@@ -1,0 +1,11 @@
+[package]
+name = "flux-core-parser"
+description = "Reads what a program writes to a terminal, each byte once, and says what it found"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

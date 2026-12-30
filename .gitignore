@@ -1,0 +1,14 @@
+target/
+**/*.rs.bk
+*.pdb
+**/mutants.out*/
+rust-project.json
+/.idea
+.DS_Store
+._*
+*.orig
+*.BACKUP.*
+*.BASE.*
+*.LOCAL.*
+*.REMOTE.*
+.claude/settings.local.json
