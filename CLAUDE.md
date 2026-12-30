@@ -84,7 +84,8 @@ scripts/bench-floor.sh      # the floor benches, on Flux's three floods
   `git config core.hooksPath .githooks`.
 - The checks are copies of Flux's, and Flux is the source: a change
   to a shared check is made in Flux first and copied here in the
-  same sitting. `scripts/drift.sh` warns where they differ.
+  same sitting. `scripts/drift.sh` fails where the compiler's version
+  or the lints differ from Flux's, and warns for the other copies.
 - Every warning is an error in the checks.
 - `cargo deny` reads the network: run `scripts/check.sh` outside
   Claude Code's sandbox.

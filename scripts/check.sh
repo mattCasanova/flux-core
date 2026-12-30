@@ -93,8 +93,8 @@ all_tests() {
     cargo test --workspace --locked --quiet
 }
 
-# What is copied from Flux and has come to differ. It warns and never
-# fails: a difference is for a person to read.
+# What is copied from Flux and has come to differ. Another compiler
+# or other lints fail; the rest warns.
 drift() {
     scripts/drift.sh
 }

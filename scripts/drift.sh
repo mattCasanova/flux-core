@@ -2,8 +2,12 @@
 # The core's checks are copies of Flux's, and Flux is the source. This
 # says where a copy has come to differ. It reads Flux from the
 # checkout beside this one, or from GitHub where there is none (CI).
-# It warns and does not fail: `check.sh`, `deny.toml` and the CI file
-# are written for the core and are not compared.
+#
+# The compiler's version and the lints must be Flux's, and a
+# difference there fails: the two repos are one body of code held to
+# one standard (Matt, 2026-12-30). The other copies only warn, and so
+# does a Flux that cannot be read. `check.sh`, `deny.toml` and the CI
+# file are written for the core and are not compared.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -29,9 +33,14 @@ channel() {
 }
 
 differs=0
+must_match=0
 warn() {
     echo "drift: warning: $1 differs from Flux's" >&2
     differs=1
+}
+fail() {
+    echo "drift: $1 differs from Flux's, and must not: change it in Flux first, then here" >&2
+    must_match=1
 }
 
 for file in clippy.toml .gitleaks.toml .githooks/pre-commit .githooks/pre-push; do
@@ -46,7 +55,7 @@ done
 
 if flux_manifest=$(theirs Cargo.toml); then
     if [ "$(printf '%s\n' "$flux_manifest" | lint_tables)" != "$(lint_tables <Cargo.toml)" ]; then
-        warn "the lint tables in Cargo.toml"
+        fail "the lint tables in Cargo.toml"
     fi
 else
     echo "drift: warning: Flux's Cargo.toml could not be read" >&2
@@ -54,12 +63,15 @@ fi
 
 if flux_toolchain=$(theirs rust-toolchain.toml); then
     if [ "$(printf '%s\n' "$flux_toolchain" | channel)" != "$(channel <rust-toolchain.toml)" ]; then
-        warn "the compiler's version in rust-toolchain.toml"
+        fail "the compiler's version in rust-toolchain.toml"
     fi
 else
     echo "drift: warning: Flux's rust-toolchain.toml could not be read" >&2
 fi
 
+if [ "$must_match" = 1 ]; then
+    exit 1
+fi
 if [ "$differs" = 0 ]; then
     echo "drift: the copies match Flux's"
 fi
