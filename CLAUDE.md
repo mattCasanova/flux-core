@@ -91,3 +91,6 @@ scripts/bench-floor.sh      # the floor benches, on Flux's three floods
   Claude Code's sandbox.
 - Flux takes the core from git by tag. A tag is cut only from a
   commit whose checks passed.
+- A push to `master` needs Matt's word (Matt, 2026-12-30). Commit
+  each finished step locally, with the checks passing, and ask.
+- How work goes across this repo and Flux: `~/workspace/flux/SOP.md`.
