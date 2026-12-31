@@ -1,9 +1,9 @@
 // A cell is two words of 64 bits. In the first, from the lowest bit:
-// the character, its kind, whether more code points follow, the
-// foreground, the marks, the underline's kind, and the low bits of a
-// link's number. In the second: the background, the underline's
-// color, and the rest of the link's number. A field is a shift and
-// a width in bits.
+// the character, its kind, whether a mark of no width was written
+// onto it, the foreground, the marks, the underline's kind, and
+// whether its line wraps here. In the second: the background and the
+// underline's color. The bits left over are nought, and are where a
+// link's number would go. A field is a shift and a width in bits.
 pub(crate) const CHARACTER_BITS: u32 = 21;
 pub(crate) const KIND_SHIFT: u32 = 21;
 pub(crate) const KIND_BITS: u32 = 2;

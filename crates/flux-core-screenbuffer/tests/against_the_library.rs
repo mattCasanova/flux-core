@@ -358,14 +358,26 @@ fn a_run_written_straight_leaves_what_the_plain_way_leaves() {
 // few bytes that show one thing.
 #[test]
 fn a_few_things_the_made_streams_seldom_reach() {
-    let shown_by: [(&str, &[u8]); 6] = [
+    let shown_by: [(&str, &[u8]); 9] = [
+        (
+            "a mark of no width alone makes its row one in use",
+            b"\x1b[2;1H \xcc\x81\x1b[1;1H\x1b[2Jx",
+        ),
+        (
+            "a mark of no width joins the first half of a wide character",
+            b"\x1b[3;1H\xe4\xb8\xad\xcc\x81\x1b[3;1H \x1b[1;1H\x1b[2Jx",
+        ),
         (
             "a reset makes the other screen's saved cursor new too",
             b"\x1b[?1049h\x1b[3;3H\x1b[31m\x1b7\x1bc\x1b[?1049hx\x1b8y",
         ),
         (
             "a wrap's mark left mid-row by a tab stop is carried by a shift",
-            b"\x1b[1;7Hab\x1b[Zc\x1b[1;1H\x1b[5@\x1b[2J",
+            b"\x1b[1;99Ha\x1b[Zb\x1b[1;1H\x1b[6@",
+        ),
+        (
+            "the same, on the wider screen",
+            b"\x1b[1;99Ha\x1b[Zb\x1b[1;1H\x1b[9@",
         ),
         (
             "the first screen is as it was left",
@@ -390,4 +402,25 @@ fn a_few_things_the_made_streams_seldom_reach() {
             assert!(found.is_empty(), "{what}, {columns} by {rows}: {found:#?}");
         }
     }
+}
+
+// One title more than the library keeps: the oldest goes, and the
+// rest come back in their order.
+#[test]
+fn the_oldest_title_goes_when_too_many_are_put_by() {
+    let mut bytes = Vec::new();
+    for title in 0..4_100_u32 {
+        bytes.extend_from_slice(format!("\x1b]2;title {title}\x07\x1b[22;0t").as_bytes());
+    }
+    // A few are taken back, so that the judge has room to look: it
+    // sees the library's titles by putting one more by.
+    bytes.extend_from_slice(&b"\x1b[23;0t".repeat(10));
+    let (core, library) = both(7, 4, &bytes, Cut::Whole);
+    assert_eq!(core.title_stack.len(), 4_086);
+    assert_eq!(
+        core.title_stack.first(),
+        Some(&Some("title 4".to_owned())),
+        "the four oldest went"
+    );
+    assert!(core == library, "{:#?}", core.differences(&library));
 }
