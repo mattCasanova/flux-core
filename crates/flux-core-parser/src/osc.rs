@@ -9,6 +9,17 @@ pub struct Osc<'a> {
 }
 
 impl<'a> Osc<'a> {
+    #[must_use]
+    pub const fn count(&self) -> usize {
+        self.parts.len()
+    }
+
+    #[must_use]
+    pub fn part(&self, at: usize) -> Option<&'a [u8]> {
+        let (from, to) = *self.parts.get(at)?;
+        self.bytes.get(from..to)
+    }
+
     pub fn parts(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
         let bytes = self.bytes;
         self.parts

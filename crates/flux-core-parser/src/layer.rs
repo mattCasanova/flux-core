@@ -3,12 +3,13 @@ use crate::esc;
 use crate::kinds::CharsetSlot;
 use crate::numbers::Numbers;
 use crate::osc::Osc;
+use crate::osc_calls;
 use crate::raw::{Flow, Raw};
 use crate::sink::Sink;
 
 // What the machine finds, turned into the calls a screen answers.
-// An OSC and a string of data are step 8 of the parser's plan: until
-// then each is read to its end and makes no call.
+// A string of data (DCS) means nothing to it: each is read to its end
+// and makes no call.
 pub(crate) struct Layer<'a, S> {
     pub(crate) sink: &'a mut S,
     // The last character printed, for a repeat (`CSI … b`). Nothing
@@ -67,7 +68,8 @@ impl<S: Sink> Raw for Layer<'_, S> {
         Flow::On
     }
 
-    fn osc(&mut self, _: &Osc<'_>, _: bool) -> Flow {
+    fn osc(&mut self, osc: &Osc<'_>, ended_by_bell: bool) -> Flow {
+        osc_calls::osc(self.sink, osc, ended_by_bell);
         Flow::On
     }
 

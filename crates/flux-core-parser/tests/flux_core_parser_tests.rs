@@ -341,29 +341,11 @@ fn numbers_and_parts_past_the_most_kept_are_as_vte_has_them() {
     finds_what_vte_finds(b"\x1b[!\"#$%m\x1b(((B", "more intermediates than are kept");
 }
 
-// The calls an OSC makes, until the parser makes them too (step 8).
-const AN_OSC_MAKES: [&str; 7] = [
-    "set_title",
-    "set_color",
-    "dynamic_color_sequence",
-    "reset_color",
-    "set_hyperlink",
-    "clipboard_store",
-    "clipboard_load",
-];
-
-fn but_an_oscs(calls: Vec<Call>) -> Vec<Call> {
-    calls
-        .into_iter()
-        .filter(|call| !matches!(call, Call::Named { name, .. } if AN_OSC_MAKES.contains(name)))
-        .collect()
-}
-
 #[test]
-fn every_sequence_but_an_osc_gives_vtes_calls_at_every_cut() {
+fn every_sequence_gives_vtes_calls_at_every_cut() {
     for seed in 0..MACHINE_SEEDS {
         let bytes = mix(seed, PIECES);
-        let judge = but_an_oscs(calls(&bytes, Cut::Whole));
+        let judge = calls(&bytes, Cut::Whole);
         for cut in every_cut(&bytes) {
             assert_eq!(told(&bytes, cut), judge, "seed {seed}, {cut:?}, {bytes:x?}");
         }
@@ -371,7 +353,7 @@ fn every_sequence_but_an_osc_gives_vtes_calls_at_every_cut() {
 }
 
 fn gives_vtes_calls(bytes: &[u8]) {
-    let judge = but_an_oscs(calls(bytes, Cut::Whole));
+    let judge = calls(bytes, Cut::Whole);
     assert_eq!(
         told(bytes, Cut::Whole),
         judge,
@@ -510,13 +492,223 @@ fn a_repeat_takes_the_last_character_printed() {
         b"a\x1b]0;z\x07\x1b[2b",
         b"a\x1b[2b\x1b[2b",
     ] {
-        holds_to_vte_at_every_cut_but_oscs(bytes);
+        holds_to_vte_at_every_cut_of(bytes);
     }
 }
 
-fn holds_to_vte_at_every_cut_but_oscs(bytes: &[u8]) {
-    let judge = but_an_oscs(calls(bytes, Cut::Whole));
+fn holds_to_vte_at_every_cut_of(bytes: &[u8]) {
+    let judge = calls(bytes, Cut::Whole);
     for cut in every_cut(bytes) {
         assert_eq!(told(bytes, cut), judge, "{cut:?}, {bytes:x?}");
     }
+}
+
+const COLORS: [&str; 40] = [
+    "rgb:ff/00/7f",
+    "rgb:f/0/7",
+    "rgb:fff/000/777",
+    "rgb:ffff/0000/7fff",
+    "rgb:fffff/0/0",
+    "rgb:f/f",
+    "rgb:f/f/f/f",
+    "rgb://",
+    "rgb:",
+    "rgb:g/0/0",
+    "rgb:+f/0/0",
+    "rgb:-f/0/0",
+    "rgb: f/0/0",
+    "RGB:f/f/f",
+    "rgb:F/A/b",
+    "#fff",
+    "#ffffff",
+    "#fffffffff",
+    "#ffffffffffff",
+    "#ff",
+    "#f",
+    "#",
+    "#ffff",
+    "#fffff",
+    "#1234567",
+    "#12345678",
+    "#+f+f+f",
+    "#ggg",
+    "#abc\u{e9}",
+    "#0000000000000000000000000000000000000000000000ff",
+    "#00000000000000ff00000000000000ff00000000000000ff",
+    "#ffffffffffffffffffffffffffffffffffffffffffffffff",
+    "#0123456789abcdef0123456789abcdef0123456789abcdef",
+    "?",
+    "",
+    "red",
+    "rgb:ff/00/7f ",
+    "#FFF",
+    "rgb:0/00/000",
+    "rgbi:1/1/1",
+];
+
+const ENDS: [&str; 3] = ["\x07", "\x1b\\", "\x18"];
+const OSCS: &[&str] = &[
+    "",
+    ";",
+    "0",
+    "0;",
+    "2;a title",
+    "0;  spaced  ",
+    "2;a;b;;c",
+    "1;icon",
+    "0;caf\u{e9}",
+    "2;\u{3000}wide\u{3000}",
+    "02;x",
+    "0;a\tb",
+    "4",
+    "4;",
+    "4;1",
+    "4;;",
+    "8",
+    "8;",
+    "8;;",
+    "8;;http://a.example/",
+    "8;id=x;http://a.example/",
+    "8;a=b:id=y:id=z;http://a.example/;b;c",
+    "8;id=;u",
+    "8;xid=1;u",
+    "8;;;",
+    "8;id=1;",
+    "8;;a;",
+    "10",
+    "10;",
+    "13;?",
+    "19;?",
+    "22;pointer",
+    "22;",
+    "22;no-such;x",
+    "50;CursorShape=0",
+    "50;CursorShape=1",
+    "50;CursorShape=2",
+    "50;CursorShape=3",
+    "50;CursorShape=",
+    "50;CursorShape=12",
+    "50;cursorshape=1",
+    "50",
+    "52",
+    "52;c",
+    "52;c;aGk=",
+    "52;;aGk=",
+    "52;p;?",
+    "52;cs;?",
+    "52;c;",
+    "52;c;a;b",
+    "104",
+    "104;",
+    "104;1",
+    "104;1;2;300;x;4",
+    "104;;1",
+    "110",
+    "111",
+    "112",
+    "110;x",
+    "113",
+    "133;A",
+    "7;file://host/dir",
+    "1337;x",
+    "999999999999;x",
+    "0;1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16;17;18",
+    "8;;1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16;17;18",
+    "4;1;?;2;?;3;?;4;?;5;?;6;?;7;?;8;?;9;?",
+];
+
+#[test]
+fn every_color_an_osc_spells_is_as_vte_reads_it() {
+    for end in ENDS {
+        for color in COLORS {
+            for body in [
+                format!("4;1;{color}"),
+                format!("4;255;{color};256;{color};x;{color};7;{color}"),
+                format!("4;1;{color};2"),
+                format!("10;{color}"),
+                format!("11;{color};{color};{color}"),
+                format!("12;{color};{color}"),
+                format!("10;{color};x;{color};{color}"),
+            ] {
+                gives_vtes_calls(format!("\x1b]{body}{end}").as_bytes());
+            }
+        }
+    }
+}
+
+#[test]
+fn every_osc_means_what_it_does_to_vte() {
+    for end in ENDS {
+        for body in OSCS {
+            gives_vtes_calls(format!("\x1b]{body}{end}").as_bytes());
+        }
+    }
+}
+
+#[test]
+fn an_osc_that_is_not_utf8_is_as_vte_has_it() {
+    for bytes in [
+        &b"\x1b]0;\xff\xfe;ok;\xc3\x07"[..],
+        b"\x1b]8;id=\xff;u\x07",
+        b"\x1b]8;;u\xff;\xfev\x07",
+        b"\x1b]4;1;#\xc3\xa9\xc3\xa9\xc3\xa9\x07",
+        b"\x1b]4;\xb1;#fff\x07",
+        b"\x1b]52;\xff;\xff\x07",
+        b"\x1b]2;a\x9cb\x7fc\x07",
+    ] {
+        holds_to_vte_at_every_cut_of(bytes);
+    }
+}
+
+#[derive(Default)]
+struct Pointers(Vec<String>);
+
+impl Sink for Pointers {
+    fn set_pointer(&mut self, name: &str) {
+        self.0.push(name.to_owned());
+    }
+}
+
+// `vte` names a crate of pointer shapes that the core does not, so
+// the kit cannot hear this call: it is held to the bytes sent. The
+// parser hands a name on; which names are shapes is the sink's to say.
+#[test]
+fn a_pointer_is_named_by_osc_22_with_one_part_after_it() {
+    let mut parser = Parser::new();
+    let mut pointers = Pointers::default();
+    let sent = b"\x1b]22;pointer\x07\x1b]22;text\x1b\\\x1b]22;a;b\x07\x1b]22\x07\x1b]22;\xff\x07\x1b]22;\x07";
+    parser.next(sent, &mut pointers);
+    assert_eq!(pointers.0, ["pointer", "text", ""]);
+}
+
+#[derive(Default)]
+struct Colors(Vec<(u16, Rgb)>);
+
+impl Sink for Colors {
+    fn set_color(&mut self, index: u16, color: Rgb) {
+        self.0.push((index, color));
+    }
+}
+
+// Where the core is not `vte`, on purpose: a part of an old-style
+// color past sixteen digits. `vte` shifts by more bits than a number
+// has, which stops a build that checks for it and gives a color from
+// nowhere in one that does not. To the core it is no color.
+#[test]
+fn a_color_with_a_part_too_long_to_shift_is_no_color() {
+    let mut parser = Parser::new();
+    let mut colors = Colors::default();
+    let sent = b"\x1b]4;1;#00000000000000000ff00000000000000000ff00000000000000000ff\x07\x1b]4;2;#0000000000000000000000000000000000000000000000000ff\x07\x1b]4;3;#102030\x07";
+    parser.next(sent, &mut colors);
+    assert_eq!(
+        colors.0,
+        [(
+            3,
+            Rgb {
+                red: 0x10,
+                green: 0x20,
+                blue: 0x30
+            }
+        )]
+    );
 }

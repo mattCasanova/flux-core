@@ -11,11 +11,13 @@ mod machine;
 mod mode;
 mod numbers;
 mod osc;
+mod osc_calls;
 mod parser;
 mod raw;
 mod sgr;
 mod sink;
 mod table;
+mod xcolor;
 
 pub use kinds::{
     Charset, CharsetSlot, CursorShape, CursorStyle, KeyboardApply, KeyboardModes, LineErase, Link,

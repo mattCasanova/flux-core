@@ -19,3 +19,19 @@ pub(crate) const BELL: u8 = 0x07;
 pub(crate) const MOST_NUMBERS: usize = 32;
 pub(crate) const MOST_INTERMEDIATES: usize = 2;
 pub(crate) const MOST_OSC_PARTS: usize = 16;
+// Where the three colors with no place in the table of 256 are kept,
+// as the library numbers them.
+pub(crate) const COLORS_IN_THE_TABLE: u16 = 256;
+pub(crate) const FOREGROUND_COLOR: u16 = 256;
+pub(crate) const BACKGROUND_COLOR: u16 = 257;
+pub(crate) const CURSOR_COLOR: u16 = 258;
+// `OSC 10` is the foreground; 11 and 12 follow in the order above.
+pub(crate) const FIRST_DYNAMIC_COLOR: u8 = 10;
+pub(crate) const ENDS_WITH_BELL: &str = "\x07";
+pub(crate) const ENDS_WITH_ST: &str = "\x1b\\";
+pub(crate) const LINK_ID_MARK: &[u8] = b"id=";
+pub(crate) const CURSOR_SHAPE_MARK: &[u8] = b"CursorShape=";
+pub(crate) const LEGACY_COLOR_MARK: &[u8] = b"#";
+pub(crate) const RGB_COLOR_MARK: &[u8] = b"rgb:";
+pub(crate) const HEX: u32 = 16;
+pub(crate) const MOST_HEX_DIGITS_A_PART: usize = 4;
