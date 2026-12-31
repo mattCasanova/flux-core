@@ -1,0 +1,11 @@
+[package]
+name = "flux-core-screen"
+description = "The screen a program writes to, in small cells, and the rows that have left it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,136 @@
+use crate::constants::{
+    BACKGROUND_SHIFT, CHARACTER_BITS, FOREGROUND_SHIFT, KIND_BITS, KIND_SHIFT, MARKS_BITS,
+    MARKS_SHIFT, PAINT_BITS, UNDERLINE_BITS, UNDERLINE_COLOR_SHIFT, UNDERLINE_SHIFT,
+};
+use crate::look::{Look, Marks, Underline};
+use crate::paint::{Paint, low_bits};
+
+// How a cell's character takes cells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Kind {
+    #[default]
+    Ordinary,
+    // The first of the two cells a wide character takes.
+    Wide,
+    // The second of them, which holds no character of its own.
+    WideSpare,
+    // The last cell of a row, left empty because a wide character
+    // did not fit in it and went to the next row.
+    EdgeSpare,
+}
+
+impl Kind {
+    const fn packed(self) -> u64 {
+        match self {
+            Self::Ordinary => 0,
+            Self::Wide => 1,
+            Self::WideSpare => 2,
+            Self::EdgeSpare => 3,
+        }
+    }
+
+    const fn unpacked(bits: u64) -> Self {
+        match bits {
+            1 => Self::Wide,
+            2 => Self::WideSpare,
+            3 => Self::EdgeSpare,
+            _ => Self::Ordinary,
+        }
+    }
+}
+
+// One place on the screen: a character and how it looks, in sixteen
+// bytes with the colors inside. All zeros is the empty cell: no
+// character, the default look. A row of them is emptied by zeroing
+// it, and a row never written needs nothing done.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Cell {
+    first: u64,
+    second: u64,
+}
+
+impl Cell {
+    pub const EMPTY: Self = Self {
+        first: 0,
+        second: 0,
+    };
+
+    #[must_use]
+    pub fn new(character: char, kind: Kind, look: Look) -> Self {
+        Self::EMPTY.with(character, kind).looking(look)
+    }
+
+    // A cell that holds no character and has this look: what an erase
+    // leaves under a pen with a background.
+    #[must_use]
+    pub const fn blank(look: Look) -> Self {
+        Self::EMPTY.looking(look)
+    }
+
+    fn with(self, character: char, kind: Kind) -> Self {
+        // A `char` is at most 21 bits, by what a `char` is.
+        let character = wide(u32::from(character));
+        Self {
+            first: self.first | character | (kind.packed() << KIND_SHIFT),
+            second: self.second,
+        }
+    }
+
+    const fn looking(self, look: Look) -> Self {
+        Self {
+            first: self.first
+                | (look.foreground.packed() << FOREGROUND_SHIFT)
+                | (wide_byte(look.marks.bits()) << MARKS_SHIFT)
+                | (look.underline.packed() << UNDERLINE_SHIFT),
+            second: self.second
+                | (look.background.packed() << BACKGROUND_SHIFT)
+                | (look.underline_color.packed() << UNDERLINE_COLOR_SHIFT),
+        }
+    }
+
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.first == 0 && self.second == 0
+    }
+
+    // None where the cell holds no character: it reads as a blank.
+    #[must_use]
+    pub const fn character(self) -> Option<char> {
+        let [first, second, third, fourth, ..] =
+            (self.first & low_bits(CHARACTER_BITS)).to_le_bytes();
+        match u32::from_le_bytes([first, second, third, fourth]) {
+            0 => None,
+            bits => char::from_u32(bits),
+        }
+    }
+
+    #[must_use]
+    pub const fn kind(self) -> Kind {
+        Kind::unpacked((self.first >> KIND_SHIFT) & low_bits(KIND_BITS))
+    }
+
+    #[must_use]
+    pub const fn look(self) -> Look {
+        let [marks, ..] = ((self.first >> MARKS_SHIFT) & low_bits(MARKS_BITS)).to_le_bytes();
+        Look {
+            foreground: Paint::unpacked(self.first >> FOREGROUND_SHIFT),
+            background: Paint::unpacked(self.second >> BACKGROUND_SHIFT),
+            marks: Marks::of(marks),
+            underline: Underline::unpacked(
+                (self.first >> UNDERLINE_SHIFT) & low_bits(UNDERLINE_BITS),
+            ),
+            underline_color: Paint::unpacked(
+                (self.second >> UNDERLINE_COLOR_SHIFT) & low_bits(PAINT_BITS),
+            ),
+        }
+    }
+}
+
+const fn wide(number: u32) -> u64 {
+    let [first, second, third, fourth] = number.to_le_bytes();
+    u64::from_le_bytes([first, second, third, fourth, 0, 0, 0, 0])
+}
+
+const fn wide_byte(byte: u8) -> u64 {
+    u64::from_le_bytes([byte, 0, 0, 0, 0, 0, 0, 0])
+}
