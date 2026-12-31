@@ -16,6 +16,7 @@ pub struct Step {
 #[derive(Clone, Debug, Default)]
 pub struct Parser {
     machine: Machine,
+    last_printed: Option<char>,
 }
 
 impl Parser {
@@ -25,8 +26,12 @@ impl Parser {
     }
 
     pub fn next<S: Sink>(&mut self, bytes: &[u8], sink: &mut S) -> Step {
+        let mut layer = Layer {
+            sink,
+            last_printed: &mut self.last_printed,
+        };
         Step {
-            read: self.machine.advance(bytes, &mut Layer { sink }),
+            read: self.machine.advance(bytes, &mut layer),
         }
     }
 }

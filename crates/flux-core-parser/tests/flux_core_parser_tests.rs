@@ -340,3 +340,183 @@ fn numbers_and_parts_past_the_most_kept_are_as_vte_has_them() {
     finds_what_vte_finds(b"\x1b[99999999;65535;65536m", "a number past the most");
     finds_what_vte_finds(b"\x1b[!\"#$%m\x1b(((B", "more intermediates than are kept");
 }
+
+// The calls an OSC makes, until the parser makes them too (step 8).
+const AN_OSC_MAKES: [&str; 7] = [
+    "set_title",
+    "set_color",
+    "dynamic_color_sequence",
+    "reset_color",
+    "set_hyperlink",
+    "clipboard_store",
+    "clipboard_load",
+];
+
+fn but_an_oscs(calls: Vec<Call>) -> Vec<Call> {
+    calls
+        .into_iter()
+        .filter(|call| !matches!(call, Call::Named { name, .. } if AN_OSC_MAKES.contains(name)))
+        .collect()
+}
+
+#[test]
+fn every_sequence_but_an_osc_gives_vtes_calls_at_every_cut() {
+    for seed in 0..MACHINE_SEEDS {
+        let bytes = mix(seed, PIECES);
+        let judge = but_an_oscs(calls(&bytes, Cut::Whole));
+        for cut in every_cut(&bytes) {
+            assert_eq!(told(&bytes, cut), judge, "seed {seed}, {cut:?}, {bytes:x?}");
+        }
+    }
+}
+
+fn gives_vtes_calls(bytes: &[u8]) {
+    let judge = but_an_oscs(calls(bytes, Cut::Whole));
+    assert_eq!(
+        told(bytes, Cut::Whole),
+        judge,
+        "{:?}",
+        String::from_utf8_lossy(bytes)
+    );
+    assert_eq!(
+        told(bytes, Cut::Each(1)),
+        judge,
+        "{:?}",
+        String::from_utf8_lossy(bytes)
+    );
+}
+
+const NUMBERS: [&str; 34] = [
+    "", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "14", "18", "22", "23", "65535", "99999",
+    ";", ";5", "0;0", "1;2", "2;3", "3;1", "4;0", "4;1", "4;2", "4;3", "5;7;9", "4:9", "4;9",
+    "0:1", "1:1;2", "7;", ";;3",
+];
+
+// Every last byte a CSI can have, under every mark, with numbers
+// that are each some call's edge.
+#[test]
+fn every_csi_means_what_it_does_to_vte() {
+    for last in 0x40..=0x7E_u8 {
+        for before in ["", "?", ">", "<", "="] {
+            for after in ["", " ", "$", "#", " $"] {
+                for numbers in NUMBERS {
+                    let last = char::from(last);
+                    let sequence = format!("\x1b[{before}{numbers}{after}{last}");
+                    gives_vtes_calls(sequence.as_bytes());
+                    gives_vtes_calls(format!("\u{e9}{sequence}{sequence}").as_bytes());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn every_escape_means_what_it_does_to_vte() {
+    for last in 0x30..=0x7E_u8 {
+        for intermediates in [
+            "", "(", ")", "*", "+", "#", " ", "-", "((", "(#", "(((", "%",
+        ] {
+            // The four that open a string are closed again.
+            let sequence = format!("\x1b{intermediates}{}a\x1b\\b\x18", char::from(last));
+            gives_vtes_calls(sequence.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn every_look_means_what_it_does_to_vte() {
+    let colors = [
+        "2;1;2;3",
+        "2;255;255;255",
+        "2;256;1;2",
+        "2;1;2",
+        "2;1",
+        "2",
+        "5;7",
+        "5;255",
+        "5;256",
+        "5",
+        "",
+        "7;1",
+        "2;1;2;3;4",
+        "5;7;1",
+        "2:1:2:3",
+        "5:7",
+        "2;1:9;2:9;3:9",
+    ];
+    let in_one = [
+        "2:1:2:3",
+        "2::1:2:3",
+        "2:9:1:2:3",
+        "2:1:2",
+        "2:1:2:256",
+        "5:7",
+        "5:256",
+        "5",
+        "2",
+        "7:1",
+        "5:7:9",
+        "2::1:2:3:4",
+        "",
+        ":",
+        "2:::1:2:3",
+        "5::7",
+        "5:::::7",
+    ];
+    for number in 0..=110_u16 {
+        gives_vtes_calls(format!("\x1b[{number}m").as_bytes());
+        gives_vtes_calls(format!("\x1b[1;{number};3m").as_bytes());
+        for sub in 0..=6_u16 {
+            gives_vtes_calls(format!("\x1b[{number}:{sub}m").as_bytes());
+            gives_vtes_calls(format!("\x1b[{number}:{sub}:1;3m").as_bytes());
+        }
+    }
+    for ground in [38_u16, 48, 58] {
+        for color in colors {
+            gives_vtes_calls(format!("\x1b[{ground};{color}m").as_bytes());
+            gives_vtes_calls(format!("\x1b[1;{ground};{color};3;4m").as_bytes());
+        }
+        for color in in_one {
+            gives_vtes_calls(format!("\x1b[{ground}:{color}m").as_bytes());
+            gives_vtes_calls(format!("\x1b[1;{ground}:{color};3;4m").as_bytes());
+        }
+    }
+    gives_vtes_calls(b"\x1b[m\x1b[;m\x1b[;;1m\x1b[0;1;4;31;42;38;5;9;48;2;1;2;3;58;5;1;59m");
+}
+
+#[test]
+fn every_mode_is_named_as_vte_names_it() {
+    for number in (0..=2100_u16).chain([9999, 65535]) {
+        for last in ["h", "l", "$p"] {
+            gives_vtes_calls(format!("\x1b[{number}{last}\x1b[?{number}{last}").as_bytes());
+        }
+    }
+    gives_vtes_calls(b"\x1b[4;20;7h\x1b[?1;25;1049;2026;47l\x1b[h\x1b[?l\x1b[4:9h\x1b[?25:1;7h");
+}
+
+// A repeat prints the last character printed, whatever came between.
+#[test]
+fn a_repeat_takes_the_last_character_printed() {
+    for bytes in [
+        &b"\x1b[3b"[..],
+        b"a\x1b[3b",
+        b"a\x1b[b\x1b[0b\x1b[2b",
+        b"ab\x1bc\x1b[2b",
+        b"a\n\x1b[1m\x1b[2b",
+        b"caf\xc3\xa9\x1b[2b",
+        b"a\x7f\x1b[2b",
+        b"a\xff\x1b[2b",
+        b"a\xc2\x85\x1b[2b",
+        b"a\x1b]0;z\x07\x1b[2b",
+        b"a\x1b[2b\x1b[2b",
+    ] {
+        holds_to_vte_at_every_cut_but_oscs(bytes);
+    }
+}
+
+fn holds_to_vte_at_every_cut_but_oscs(bytes: &[u8]) {
+    let judge = but_an_oscs(calls(bytes, Cut::Whole));
+    for cut in every_cut(bytes) {
+        assert_eq!(told(bytes, cut), judge, "{cut:?}, {bytes:x?}");
+    }
+}

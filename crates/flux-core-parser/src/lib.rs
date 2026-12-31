@@ -1,4 +1,7 @@
+mod args;
 mod constants;
+mod csi;
+mod esc;
 mod ground;
 mod kept;
 mod kinds;
@@ -10,6 +13,7 @@ mod numbers;
 mod osc;
 mod parser;
 mod raw;
+mod sgr;
 mod sink;
 mod table;
 

@@ -1,3 +1,5 @@
+use crate::csi;
+use crate::esc;
 use crate::kinds::CharsetSlot;
 use crate::numbers::Numbers;
 use crate::osc::Osc;
@@ -5,23 +7,33 @@ use crate::raw::{Flow, Raw};
 use crate::sink::Sink;
 
 // What the machine finds, turned into the calls a screen answers.
-// The sequences are steps 4 to 8 of the parser's plan: until each is
-// built its sequence is read to its end and makes no call.
+// An OSC and a string of data are step 8 of the parser's plan: until
+// then each is read to its end and makes no call.
 pub(crate) struct Layer<'a, S> {
     pub(crate) sink: &'a mut S,
+    // The last character printed, for a repeat (`CSI … b`). Nothing
+    // clears it: not a sequence, not a full reset.
+    pub(crate) last_printed: &'a mut Option<char>,
 }
 
 impl<S: Sink> Raw for Layer<'_, S> {
     fn ascii(&mut self, run: &[u8]) {
         self.sink.ascii(run);
+        if let Some(byte) = run.last() {
+            *self.last_printed = Some(char::from(*byte));
+        }
     }
 
     fn text(&mut self, run: &str) {
         self.sink.text(run);
+        if let Some(character) = run.chars().next_back() {
+            *self.last_printed = Some(character);
+        }
     }
 
     fn character(&mut self, character: char) {
         self.sink.character(character);
+        *self.last_printed = Some(character);
     }
 
     fn control(&mut self, byte: u8) {
@@ -39,11 +51,19 @@ impl<S: Sink> Raw for Layer<'_, S> {
         }
     }
 
-    fn escape(&mut self, _: &[u8], _: bool, _: u8) -> Flow {
+    // An escape with more intermediates than are kept is not marked
+    // out: none with two is known, so it makes no call as it is.
+    fn escape(&mut self, intermediates: &[u8], _: bool, last: u8) -> Flow {
+        esc::escape(self.sink, intermediates, last);
         Flow::On
     }
 
-    fn csi(&mut self, _: &Numbers, _: &[u8], _: bool, _: u8) -> Flow {
+    // One with more numbers or intermediates than are kept makes no
+    // call.
+    fn csi(&mut self, numbers: &Numbers, intermediates: &[u8], ignored: bool, last: u8) -> Flow {
+        if !ignored {
+            csi::csi(self.sink, *self.last_printed, numbers, intermediates, last);
+        }
         Flow::On
     }
 
