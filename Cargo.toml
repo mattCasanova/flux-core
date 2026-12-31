@@ -1,5 +1,8 @@
 [workspace]
 members = ["crates/*"]
+# A tool that works in `crates/` leaves a folder of its own there,
+# which is no crate.
+exclude = ["crates/.claude"]
 resolver = "3"
 
 [workspace.package]
