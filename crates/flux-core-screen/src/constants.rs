@@ -39,3 +39,30 @@ pub(crate) const EVERY_MARK: u8 = (1 << MARKS_BITS) - 1;
 // holds at least one row. Sized in bytes and not in rows, so that a
 // very wide screen takes no more at a line feed than a narrow one.
 pub(crate) const BLOCK_BYTES: usize = 1024 * 1024;
+
+// The printable characters of ASCII, each one cell wide, and the
+// controls on either side of them.
+pub(crate) const FIRST_PRINTABLE: u32 = 0x20;
+pub(crate) const LAST_PRINTABLE: u32 = 0x7E;
+pub(crate) const FIRST_PAST_ASCII: u32 = 0x7F;
+pub(crate) const LAST_C1: u32 = 0x9F;
+
+// A tab stop stands at every this many columns until a program says
+// otherwise.
+pub(crate) const TAB_EVERY: usize = 8;
+
+// The library's least width: a wide character needs two columns.
+pub(crate) const FEWEST_COLUMNS: usize = 2;
+
+// The line-drawing set: what each character from `_` to `~` is drawn
+// as (the VT100's special graphics).
+pub(crate) const FIRST_DRAWN: u32 = 0x5F;
+pub(crate) const DRAWN: [char; 32] = [
+    ' ', '◆', '▒', '␉', '␌', '␍', '␊', '°', '±', '␤', '␋', '┘', '┐', '┌', '└', '┼', '⎺', '⎻', '─',
+    '⎼', '⎽', '├', '┤', '┴', '┬', '│', '≤', '≥', 'π', '≠', '£', '·',
+];
+
+// The numbers of the two names that mean "what this field has when
+// nothing was asked", where one is asked for in the other's field.
+pub(crate) const NAMED_FOREGROUND: u8 = 16;
+pub(crate) const NAMED_BACKGROUND: u8 = 17;

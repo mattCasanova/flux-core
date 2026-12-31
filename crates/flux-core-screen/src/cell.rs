@@ -88,6 +88,25 @@ impl Cell {
         }
     }
 
+    // The same cell, of another kind.
+    #[must_use]
+    pub const fn of_kind(self, kind: Kind) -> Self {
+        Self {
+            first: (self.first & !(low_bits(KIND_BITS) << KIND_SHIFT))
+                | (kind.packed() << KIND_SHIFT),
+            second: self.second,
+        }
+    }
+
+    // The same cell, holding another character.
+    #[must_use]
+    pub fn lettered(self, character: char) -> Self {
+        Self {
+            first: (self.first & !low_bits(CHARACTER_BITS)) | wide(u32::from(character)),
+            second: self.second,
+        }
+    }
+
     #[must_use]
     pub const fn is_empty(self) -> bool {
         self.first == 0 && self.second == 0

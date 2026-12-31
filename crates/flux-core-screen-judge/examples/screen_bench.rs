@@ -14,11 +14,12 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use flux_core_judge::as_a_pty_gives;
-use flux_core_screen_judge::{COLUMNS, Library, ROWS};
+use flux_core_screen_judge::{COLUMNS, Core, Library, ROWS};
 
 // The most a read of a PTY gives on a Mac.
 const BYTES_A_READ: usize = 1024;
 const LIBRARY: &str = "library";
+const CORE: &str = "core";
 // Reads the file and does nothing with it: what the program costs
 // before its work begins, to be taken off the others' counts.
 const NOTHING: &str = "nothing";
@@ -63,6 +64,13 @@ fn shown(way: &str, written: &[u8], bytes_a_read: usize) -> Option<u64> {
         }
         return Some(library.sum());
     }
+    if way == CORE {
+        let mut core = Core::new(COLUMNS, ROWS);
+        for read in reads {
+            core.read(read);
+        }
+        return Some(core.sum());
+    }
     None
 }
 
@@ -80,7 +88,7 @@ fn say(line: &str) {
 )]
 fn usage(wrong: &str) -> ExitCode {
     eprintln!(
-        "screen_bench: {wrong}\nscreen_bench FILE WAY [BYTES_A_READ], where WAY is library or nothing"
+        "screen_bench: {wrong}\nscreen_bench FILE WAY [BYTES_A_READ], where WAY is library, core or nothing"
     );
     ExitCode::FAILURE
 }

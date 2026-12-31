@@ -20,6 +20,10 @@ vte = { version = "=0.15.0", features = ["ansi"] }
 # the features Flux builds. Named by tests and benches alone (Matt's
 # yes, 2026-12-30).
 alacritty_terminal = { version = "=0.26.0", default-features = false }
+# The widths the library asks for, at the version it builds with.
+# Named by the test of the core's own table alone (Matt's yes,
+# 2026-12-31).
+unicode-width = "=0.2.3"
 
 [profile.release]
 overflow-checks = true

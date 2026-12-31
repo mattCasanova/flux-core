@@ -53,7 +53,8 @@ impl Library {
     }
 
     // A number that differs where the front screen's characters or
-    // the cursor's place do: for a bench to say two screens ended the
+    // the cursor's place do (the rows above are left out: how many
+    // are kept is each screen's own): for a bench to say two screens ended the
     // same without holding either.
     #[must_use]
     pub fn sum(&self) -> u64 {
@@ -64,9 +65,8 @@ impl Library {
         });
         sum_of(
             characters,
-            grid.cursor.point.column,
+            grid.cursor.point.column.0,
             grid.cursor.point.line.0,
-            grid.history_size(),
         )
     }
 
@@ -201,13 +201,13 @@ impl Library {
 // A letter the line-drawing set draws as something else.
 const PROBE: char = 'q';
 
-fn sum_of(characters: impl Iterator<Item = char>, column: Column, row: i32, above: usize) -> u64 {
+pub(crate) fn sum_of(characters: impl Iterator<Item = char>, column: usize, row: i32) -> u64 {
     use std::hash::{Hash as _, Hasher as _};
     let mut hasher = std::hash::DefaultHasher::new();
     for character in characters {
         character.hash(&mut hasher);
     }
-    (column.0, row, above).hash(&mut hasher);
+    (column, row).hash(&mut hasher);
     hasher.finish()
 }
 

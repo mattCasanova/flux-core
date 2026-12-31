@@ -1,10 +1,21 @@
 mod cell;
 mod constants;
+mod controls;
+mod cursor;
 mod look;
 mod paint;
+mod pen;
 mod rows;
+mod screen;
+mod sink;
+mod width;
+mod width_table;
+mod write;
 
 pub use cell::{Cell, Kind};
+pub use cursor::Cursor;
 pub use look::{Look, Marks, Underline};
 pub use paint::Paint;
 pub use rows::{NoSuchPlace, Rows};
+pub use screen::Screen;
+pub use width::{Width, width};

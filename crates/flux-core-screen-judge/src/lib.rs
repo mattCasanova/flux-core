@@ -1,4 +1,5 @@
 mod constants;
+mod core;
 mod hears;
 mod held;
 mod kinds;
@@ -7,5 +8,6 @@ mod seen;
 mod to_library;
 
 pub use constants::{COLUMNS, ROWS, ROWS_KEPT};
+pub use core::Core;
 pub use held::{Held, SeenCell, SeenCursor, SeenRow, SeenScreen};
 pub use library::Library;

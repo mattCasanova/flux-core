@@ -109,6 +109,51 @@ impl Rows {
     }
 
     #[must_use]
+    pub fn waiting_wraps(&self, nth: usize) -> Option<bool> {
+        (nth < self.waiting())
+            .then(|| self.order.get(nth).copied())
+            .flatten()
+            .and_then(|slot| self.heads.get(slot))
+            .map(|head| head.wraps)
+    }
+
+    #[must_use]
+    pub fn cell(&self, row: usize, column: usize) -> Option<Cell> {
+        self.cells(row)?.get(column).copied()
+    }
+
+    // The last cell of the row before a row of the screen: the row
+    // above it, or for the first row the newest that waits. A wide
+    // character that did not fit leaves its mark there.
+    #[must_use]
+    pub fn edge_before(&self, row: usize) -> Option<Cell> {
+        let slot = self.slot_before(row)?;
+        self.cells_of(slot)?.last().copied()
+    }
+
+    // # Errors
+    //
+    // `NoSuchPlace` where no row comes before this one.
+    pub fn put_edge_before(&mut self, row: usize, cell: Cell) -> Result<(), NoSuchPlace> {
+        let slot = self.slot_before(row).ok_or(NoSuchPlace)?;
+        *self
+            .cells_of_mut(slot)
+            .and_then(<[Cell]>::last_mut)
+            .ok_or(NoSuchPlace)? = cell;
+        if !cell.is_empty() {
+            self.heads.get_mut(slot).ok_or(NoSuchPlace)?.written = self.columns;
+        }
+        Ok(())
+    }
+
+    fn slot_before(&self, row: usize) -> Option<usize> {
+        (row < self.on_screen)
+            .then(|| (self.waiting() + row).checked_sub(1))
+            .flatten()
+            .and_then(|before| self.order.get(before).copied())
+    }
+
+    #[must_use]
     pub fn written(&self, row: usize) -> Option<usize> {
         Some(self.heads.get(self.slot_of(row)?)?.written)
     }

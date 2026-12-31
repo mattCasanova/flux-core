@@ -33,6 +33,92 @@ pub struct Held {
     pub bells: usize,
 }
 
+impl Held {
+    // The same, less what the core leaves out on purpose (the listed
+    // differences): the marks that join a character, which Flux drops
+    // when it reads a row, and a link, which Flux drops too.
+    #[must_use]
+    pub fn less_what_the_core_leaves_out(mut self) -> Self {
+        let screens = [Some(&mut self.front), self.behind.as_mut()];
+        let rows = screens
+            .into_iter()
+            .flatten()
+            .flat_map(|screen| screen.rows.iter_mut())
+            .chain(self.above.iter_mut());
+        for cell in rows.flat_map(|row| row.cells.iter_mut()) {
+            cell.joined.clear();
+            cell.link = None;
+        }
+        self
+    }
+
+    // Where two differ, each in a line: the whole of two screens is
+    // too much to read.
+    #[must_use]
+    pub fn differences(&self, other: &Self) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut say = |what: &str, ours: &dyn std::fmt::Debug, theirs: &dyn std::fmt::Debug| {
+            found.push(format!("{what}: {ours:?} against {theirs:?}"));
+        };
+        rows_differ("front", &self.front.rows, &other.front.rows, &mut say);
+        rows_differ("above", &self.above, &other.above, &mut say);
+        if self.front.cursor != other.front.cursor {
+            say("cursor", &self.front.cursor, &other.front.cursor);
+        }
+        if self.front.saved != other.front.saved {
+            say("saved cursor", &self.front.saved, &other.front.saved);
+        }
+        if self.behind != other.behind {
+            say("the screen behind", &"one", &"another");
+        }
+        let (ours, theirs) = (self.rest(), other.rest());
+        if ours != theirs {
+            say("the rest", &ours, &theirs);
+        }
+        found
+    }
+
+    fn rest(&self) -> impl PartialEq + std::fmt::Debug + '_ {
+        (
+            &self.modes,
+            self.charset_in_use,
+            &self.tab_stops,
+            &self.region,
+            (&self.title, &self.title_stack),
+            &self.palette,
+            &self.cursor_style,
+            &self.answered,
+            self.bells,
+        )
+    }
+}
+
+fn rows_differ(
+    which: &str,
+    ours: &[SeenRow],
+    theirs: &[SeenRow],
+    say: &mut impl FnMut(&str, &dyn std::fmt::Debug, &dyn std::fmt::Debug),
+) {
+    if ours.len() != theirs.len() {
+        say(&format!("{which}: rows"), &ours.len(), &theirs.len());
+    }
+    for (row, (our, their)) in ours.iter().zip(theirs).enumerate() {
+        if our.wraps != their.wraps {
+            say(
+                &format!("{which} row {row} wraps"),
+                &our.wraps,
+                &their.wraps,
+            );
+        }
+        let cells = our.cells.iter().zip(&their.cells).enumerate();
+        if let Some((column, (cell, other))) =
+            cells.into_iter().find(|(_, (cell, other))| cell != other)
+        {
+            say(&format!("{which} row {row} column {column}"), cell, other);
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeenScreen {
     pub rows: Vec<SeenRow>,
