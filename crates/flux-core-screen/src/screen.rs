@@ -5,7 +5,7 @@ use flux_core_parser::{Charset, CharsetSlot};
 use crate::cell::Cell;
 use crate::constants::{DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, TAB_EVERY};
 use crate::cursor::Cursor;
-use crate::look::Look;
+use crate::modes::Modes;
 use crate::rows::{NoSuchPlace, Rows};
 
 // The screen a program writes to. It answers the parser's calls, and
@@ -15,11 +15,13 @@ use crate::rows::{NoSuchPlace, Rows};
 pub struct Screen {
     pub(crate) rows: Rows,
     pub(crate) cursor: Cursor,
+    // The cursor as a program last asked for it to be kept.
+    pub(crate) saved: Cursor,
     // Which of the cursor's four sets a character is drawn from.
     pub(crate) in_use: usize,
     pub(crate) tabs: Vec<bool>,
     pub(crate) region: Range<usize>,
-    pub(crate) wraps_lines: bool,
+    pub(crate) modes: Modes,
     // Off, every character is written the plain way: for the tests
     // that hold the straight way of writing a run to the plain one.
     pub(crate) quick: bool,
@@ -37,12 +39,13 @@ impl Screen {
         let rows = Rows::new(columns.max(FEWEST_COLUMNS), rows);
         Self {
             cursor: Cursor::default(),
+            saved: Cursor::default(),
             in_use: 0,
             tabs: (0..rows.columns())
                 .map(|column| column.is_multiple_of(TAB_EVERY))
                 .collect(),
             region: 0..rows.on_screen(),
-            wraps_lines: true,
+            modes: Modes::AT_FIRST,
             quick: true,
             straight: 0,
             faults: 0,
@@ -73,6 +76,11 @@ impl Screen {
     #[must_use]
     pub const fn cursor(&self) -> Cursor {
         self.cursor
+    }
+
+    #[must_use]
+    pub const fn saved_cursor(&self) -> Cursor {
+        self.saved
     }
 
     #[must_use]
@@ -127,11 +135,8 @@ impl Screen {
 
     // What a row is filled with when a program's own doing empties
     // it: nothing, in the pen's background.
-    pub(crate) fn blank(&self) -> Cell {
-        Cell::blank(Look {
-            background: self.cursor.pen.background,
-            ..Look::default()
-        })
+    pub(crate) const fn blank(&self) -> Cell {
+        self.cursor.pen.background_alone()
     }
 
     pub(crate) fn drawn(&self, character: char) -> char {

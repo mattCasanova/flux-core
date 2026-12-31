@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use flux_core_parser::{Charset, Parser};
 use flux_core_screen::{Cell, Cursor, Rows, Screen};
 
@@ -76,7 +78,7 @@ impl Core {
                     .filter_map(|row| Some(seen_row(rows.cells(row)?, rows.wraps(row)?)))
                     .collect(),
                 cursor: seen_cursor(self.screen.cursor()),
-                saved: seen_cursor(Cursor::default()),
+                saved: seen_cursor(self.screen.saved_cursor()),
             },
             above: above(rows),
             charset_in_use: u8::try_from(self.screen.charset_in_use()).unwrap_or(u8::MAX),
@@ -86,7 +88,7 @@ impl Core {
                 .into_iter()
                 .filter(|stop| *stop < last_column)
                 .collect(),
-            region: self.screen.region(),
+            region: seen_region(self.screen.region()),
             bells: usize::try_from(self.parser.rang()).unwrap_or(usize::MAX),
             ..new
         }
@@ -119,10 +121,21 @@ fn seen_cursor(cursor: Cursor) -> SeenCursor {
     SeenCursor {
         row: cursor.row,
         column: cursor.column,
-        pen: cursor.pen,
+        pen: cursor.pen.look(),
         wrap_owed: cursor.wrap_owed,
         line_drawing: cursor
             .charsets
             .map(|charset| charset == Charset::LineDrawing),
+    }
+}
+
+// The library's region is found by where its cursor may go, and a
+// region of no rows (one asked for wholly past the screen) is seen
+// that way as the row before its end.
+fn seen_region(region: Range<usize>) -> Range<usize> {
+    if region.is_empty() {
+        region.end.saturating_sub(1)..region.end
+    } else {
+        region
     }
 }

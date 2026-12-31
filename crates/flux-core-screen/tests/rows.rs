@@ -40,9 +40,7 @@ impl Seeded {
 struct Model {
     columns: usize,
     waiting: Vec<Vec<Cell>>,
-    waiting_wraps: Vec<bool>,
     screen: Vec<Vec<Cell>>,
-    wraps: Vec<bool>,
 }
 
 impl Model {
@@ -50,9 +48,7 @@ impl Model {
         Self {
             columns,
             waiting: Vec::new(),
-            waiting_wraps: Vec::new(),
             screen: vec![vec![Cell::EMPTY; columns]; rows],
-            wraps: vec![false; rows],
         }
     }
 
@@ -60,13 +56,10 @@ impl Model {
         let (from, to) = (rows.start, rows.end);
         for _ in 0..by.min(to - from) {
             let left = self.screen.remove(from);
-            let wrapped = self.wraps.remove(from);
             if keep {
                 self.waiting.push(left);
-                self.waiting_wraps.push(wrapped);
             }
             self.screen.insert(to - 1, vec![blank; self.columns]);
-            self.wraps.insert(to - 1, false);
         }
     }
 
@@ -74,9 +67,7 @@ impl Model {
         let (from, to) = (rows.start, rows.end);
         for _ in 0..by.min(to - from) {
             self.screen.remove(to - 1);
-            self.wraps.remove(to - 1);
             self.screen.insert(from, vec![blank; self.columns]);
-            self.wraps.insert(from, false);
         }
     }
 
@@ -84,11 +75,8 @@ impl Model {
         for _ in 0..by {
             if let Some(row) = self.waiting.pop() {
                 self.screen.insert(0, row);
-                self.wraps
-                    .insert(0, self.waiting_wraps.pop().expect("one for each row"));
             } else {
                 self.screen.push(vec![Cell::EMPTY; self.columns]);
-                self.wraps.push(false);
             }
         }
     }
@@ -96,7 +84,6 @@ impl Model {
     fn shorter(&mut self, by: usize) {
         for _ in 0..by.min(self.screen.len() - 1) {
             self.waiting.push(self.screen.remove(0));
-            self.waiting_wraps.push(self.wraps.remove(0));
         }
     }
 }
@@ -109,7 +96,7 @@ fn agree(rows: &Rows, model: &Model, step: &str) {
         assert_eq!(cells, wanted.as_slice(), "row {row} after {step}");
         assert_eq!(
             rows.wraps(row),
-            model.wraps.get(row).copied(),
+            wanted.last().map(|cell| cell.wraps()),
             "row {row} after {step}"
         );
         let written = rows.written(row).expect("a row of the screen");
@@ -139,7 +126,8 @@ fn in_a_row(seeded: &mut Seeded, rows: &mut Rows, model: &mut Model) -> String {
         0 => {
             let wraps = seeded.next(2) == 0;
             rows.set_wraps(row, wraps).expect("on the screen");
-            *model.wraps.get_mut(row).expect("there") = wraps;
+            let last = cells.last_mut().expect("a last cell");
+            *last = last.wrapping(wraps);
             format!("wraps {row} {wraps}")
         }
         1 => {
@@ -166,11 +154,44 @@ fn in_a_row(seeded: &mut Seeded, rows: &mut Rows, model: &mut Model) -> String {
             }
             format!("shift left {row} {column} by {by}")
         }
+        4..=5 => the_newer_ways(seeded, rows, model, row, column),
         _ => {
             rows.put(row, column, cell).expect("on the screen");
             *cells.get_mut(column).expect("there") = cell;
             format!("put {row} {column}")
         }
+    }
+}
+
+// A stretch written in part, and a row reworked whole.
+fn the_newer_ways(
+    seeded: &mut Seeded,
+    rows: &mut Rows,
+    model: &mut Model,
+    row: usize,
+    column: usize,
+) -> String {
+    let (columns, cell) = (model.columns, seeded.cell());
+    let cells = model.screen.get_mut(row).expect("there");
+    if seeded.next(2) == 0 {
+        let end = column + 1 + seeded.next(columns - column);
+        let fewer = seeded.next(end - column + 1);
+        let wrote = rows
+            .write_within(row, column..end, |stretch| {
+                stretch.iter_mut().take(fewer).for_each(|at| *at = cell);
+                fewer
+            })
+            .expect("on the screen");
+        assert_eq!(wrote, fewer);
+        cells
+            .get_mut(column..column + fewer)
+            .expect("there")
+            .fill(cell);
+        format!("write {fewer} within {row} {column}..{end}")
+    } else {
+        rows.rework(row, <[Cell]>::reverse).expect("on the screen");
+        cells.reverse();
+        format!("rework {row}")
     }
 }
 
@@ -197,7 +218,6 @@ fn among_rows(seeded: &mut Seeded, rows: &mut Rows, model: &mut Model) -> String
             let gone = rows.let_go(by);
             assert_eq!(gone, by.min(model.waiting.len()));
             model.waiting.drain(..gone);
-            model.waiting_wraps.drain(..gone);
             format!("let go {by}")
         }
         4 if height < 40 => {

@@ -1,5 +1,6 @@
 use crate::cell::{Cell, Kind};
 use crate::controls::line_feed;
+use crate::modes::Modes;
 use crate::screen::Screen;
 use crate::width::{Width, width};
 
@@ -8,9 +9,8 @@ use crate::width::{Width, width};
 // quicker way of writing is held to it.
 pub(crate) fn write(screen: &mut Screen, character: char) {
     let wide = match width(character) {
-        // A mark that joins the character before it is not kept:
-        // the library keeps it on the cell and Flux drops it.
-        Width::None | Width::Nought => return,
+        Width::None => return,
+        Width::Nought => return join(screen),
         Width::One => false,
         Width::Two => true,
     };
@@ -19,7 +19,7 @@ pub(crate) fn write(screen: &mut Screen, character: char) {
     }
     if wide {
         if screen.cursor.column + 1 >= screen.rows.columns() {
-            if !screen.wraps_lines {
+            if !screen.modes.has(Modes::WRAP) {
                 screen.cursor.wrap_owed = true;
                 return;
             }
@@ -41,12 +41,41 @@ pub(crate) fn write(screen: &mut Screen, character: char) {
     }
 }
 
+// A mark of no width joins the character before the cursor: the one
+// under it where a wrap is owed, and the first half of a wide one
+// where it would land on the spare. The mark is not kept (the
+// library keeps it on the cell and Flux drops it when a row is
+// read), but the cell is marked as joined to.
+fn join(screen: &mut Screen) {
+    let row = screen.cursor.row;
+    let mut column = screen.cursor.column;
+    if !screen.cursor.wrap_owed {
+        column = column.saturating_sub(1);
+    }
+    if screen.rows.cell(row, column).map(Cell::kind) == Some(Kind::WideSpare) {
+        column = column.saturating_sub(1);
+    }
+    if let Some(cell) = screen.rows.cell(row, column) {
+        let stored = screen.rows.put(row, column, cell.joined_to(true));
+        screen.done(stored);
+    }
+}
+
 pub(crate) fn wrap(screen: &mut Screen) {
-    if !screen.wraps_lines {
+    if !screen.modes.has(Modes::WRAP) {
         return;
     }
-    let wrapped = screen.rows.set_wraps(screen.cursor.row, true);
-    screen.done(wrapped);
+    // The cell under the cursor is marked, as the library marks it.
+    // That is the row's last cell, but for a cursor moved by a tab
+    // stop with a wrap still owed: its mark is then seen by nothing
+    // until a shift carries it to the last column.
+    let under = screen.under_the_cursor();
+    let marked = screen.rows.put(
+        screen.cursor.row,
+        screen.cursor.column,
+        under.wrapping(true),
+    );
+    screen.done(marked);
     if screen.cursor.row + 1 >= screen.region.end {
         line_feed(screen);
     } else {
@@ -65,11 +94,11 @@ fn store(screen: &mut Screen, character: char, kind: Kind) {
     if matches!(under.kind(), Kind::Wide | Kind::WideSpare) {
         undo_the_wide_one(screen, under.kind());
     }
-    if column == screen.last_column() {
-        let unwrapped = screen.rows.set_wraps(row, false);
-        screen.done(unwrapped);
-    }
-    let cell = Cell::new(screen.drawn(character), kind, screen.cursor.pen);
+    let cell = screen
+        .cursor
+        .pen
+        .lettered(screen.drawn(character))
+        .of_kind(kind);
     let stored = screen.rows.put(row, column, cell);
     screen.done(stored);
 }
@@ -92,9 +121,11 @@ fn undo_the_wide_one(screen: &mut Screen, under: Kind) {
             Kind::Wide => Kind::Ordinary,
             other => other,
         };
-        let stored = screen
-            .rows
-            .put(row, before, first.lettered(' ').of_kind(kind));
+        let stored = screen.rows.put(
+            row,
+            before,
+            first.lettered(' ').of_kind(kind).joined_to(false),
+        );
         screen.done(stored);
     } else {
         // A spare half in the first column has no first half.

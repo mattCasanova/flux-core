@@ -7,6 +7,15 @@
 pub(crate) const CHARACTER_BITS: u32 = 21;
 pub(crate) const KIND_SHIFT: u32 = 21;
 pub(crate) const KIND_BITS: u32 = 2;
+// One bit: marks of no width were written onto this cell. The marks
+// themselves are not kept; that there were some is, since the
+// library takes such a cell as one with something in it.
+pub(crate) const JOINED_SHIFT: u32 = 23;
+// One bit: the line goes on in the next row. It is the cell's and
+// not the row's because the library keeps it so: a row wraps where
+// its last cell is marked, and the mark moves with the cell when
+// cells are shifted along the row.
+pub(crate) const WRAPS_SHIFT: u32 = 59;
 pub(crate) const FOREGROUND_SHIFT: u32 = 24;
 pub(crate) const MARKS_SHIFT: u32 = 50;
 pub(crate) const MARKS_BITS: u32 = 6;

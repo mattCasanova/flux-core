@@ -1,14 +1,15 @@
 use flux_core_parser::Charset;
 
-use crate::look::Look;
+use crate::cell::Cell;
 
 // Where the next character goes and how it will look.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cursor {
     pub row: usize,
     pub column: usize,
-    // The look the next cell is written with.
-    pub pen: Look,
+    // A cell with no character, in the look the next cell is
+    // written with.
+    pub pen: Cell,
     // The last column was written, and the next character goes to
     // the next row first.
     pub wrap_owed: bool,
@@ -20,7 +21,7 @@ impl Default for Cursor {
         Self {
             row: 0,
             column: 0,
-            pen: Look::default(),
+            pen: Cell::EMPTY,
             wrap_owed: false,
             charsets: [Charset::Ascii; 4],
         }

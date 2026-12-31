@@ -1,74 +1,46 @@
 use flux_core_parser::{Color, Look as Change, Named};
 
+use crate::cell::Cell;
 use crate::constants::{NAMED_BACKGROUND, NAMED_FOREGROUND};
-use crate::look::{Look, Marks, Underline};
+use crate::look::{Marks, Underline};
 use crate::paint::Paint;
 
 // The pen after one change a program asked for. A change the screen
 // keeps nothing of (a blink) leaves it as it was.
-pub(crate) const fn changed(pen: Look, change: Change) -> Look {
+//
+// The pen is a cell with no character, and a change is made in the
+// cell's own bits: a program that colors each cell apart changes the
+// pen as often as it writes, and packing a whole look for each
+// showed in the count.
+pub(crate) const fn changed(pen: Cell, change: Change) -> Cell {
     match change {
-        Change::Reset => Look {
-            foreground: Paint::Default,
-            background: Paint::Default,
-            marks: Marks::NONE,
-            underline: Underline::None,
-            underline_color: Paint::Default,
-        },
-        Change::Foreground(color) => Look {
-            foreground: paint(color, Named::Foreground),
-            ..pen
-        },
-        Change::Background(color) => Look {
-            background: paint(color, Named::Background),
-            ..pen
-        },
-        Change::UnderlineColor(Some(color)) => Look {
-            underline_color: paint(color, Named::Foreground),
-            ..pen
-        },
-        Change::UnderlineColor(None) => Look {
-            underline_color: Paint::Default,
-            ..pen
-        },
-        Change::Bold => marked(pen, Marks::BOLD),
-        Change::Dim => marked(pen, Marks::DIM),
-        Change::Italic => marked(pen, Marks::ITALIC),
-        Change::Reverse => marked(pen, Marks::INVERSE),
-        Change::Hidden => marked(pen, Marks::HIDDEN),
-        Change::Strike => marked(pen, Marks::STRUCK),
-        Change::CancelBold => unmarked(pen, Marks::BOLD),
-        Change::CancelBoldDim => unmarked(pen, Marks::BOLD.with(Marks::DIM)),
-        Change::CancelItalic => unmarked(pen, Marks::ITALIC),
-        Change::CancelReverse => unmarked(pen, Marks::INVERSE),
-        Change::CancelHidden => unmarked(pen, Marks::HIDDEN),
-        Change::CancelStrike => unmarked(pen, Marks::STRUCK),
-        Change::Underline => underlined(pen, Underline::Single),
-        Change::DoubleUnderline => underlined(pen, Underline::Double),
-        Change::Undercurl => underlined(pen, Underline::Curly),
-        Change::DottedUnderline => underlined(pen, Underline::Dotted),
-        Change::DashedUnderline => underlined(pen, Underline::Dashed),
-        Change::CancelUnderline => underlined(pen, Underline::None),
+        Change::Reset => Cell::EMPTY,
+        Change::Foreground(color) => pen.with_foreground(paint(color, Named::Foreground)),
+        Change::Background(color) => pen.with_background(paint(color, Named::Background)),
+        Change::UnderlineColor(Some(color)) => {
+            pen.with_underline_color(paint(color, Named::Foreground))
+        }
+        Change::UnderlineColor(None) => pen.with_underline_color(Paint::Default),
+        Change::Bold => pen.marked(Marks::BOLD),
+        Change::Dim => pen.marked(Marks::DIM),
+        Change::Italic => pen.marked(Marks::ITALIC),
+        Change::Reverse => pen.marked(Marks::INVERSE),
+        Change::Hidden => pen.marked(Marks::HIDDEN),
+        Change::Strike => pen.marked(Marks::STRUCK),
+        Change::CancelBold => pen.unmarked(Marks::BOLD),
+        Change::CancelBoldDim => pen.unmarked(Marks::BOLD.with(Marks::DIM)),
+        Change::CancelItalic => pen.unmarked(Marks::ITALIC),
+        Change::CancelReverse => pen.unmarked(Marks::INVERSE),
+        Change::CancelHidden => pen.unmarked(Marks::HIDDEN),
+        Change::CancelStrike => pen.unmarked(Marks::STRUCK),
+        Change::Underline => pen.with_underline(Underline::Single),
+        Change::DoubleUnderline => pen.with_underline(Underline::Double),
+        Change::Undercurl => pen.with_underline(Underline::Curly),
+        Change::DottedUnderline => pen.with_underline(Underline::Dotted),
+        Change::DashedUnderline => pen.with_underline(Underline::Dashed),
+        Change::CancelUnderline => pen.with_underline(Underline::None),
         Change::BlinkSlow | Change::BlinkFast | Change::CancelBlink => pen,
     }
-}
-
-const fn marked(pen: Look, marks: Marks) -> Look {
-    Look {
-        marks: pen.marks.with(marks),
-        ..pen
-    }
-}
-
-const fn unmarked(pen: Look, marks: Marks) -> Look {
-    Look {
-        marks: pen.marks.without(marks),
-        ..pen
-    }
-}
-
-const fn underlined(pen: Look, underline: Underline) -> Look {
-    Look { underline, ..pen }
 }
 
 // `unasked` is the name that means this field's own default.

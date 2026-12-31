@@ -184,3 +184,97 @@ fn marks_are_set_and_taken_away_one_by_one() {
     assert_eq!(marks.without(Marks::BOLD), Marks::STRUCK);
     assert_eq!(marks.without(marks), Marks::NONE);
 }
+
+const FULL: Look = Look {
+    foreground: Paint::Indexed(255),
+    background: Paint::Named(255),
+    marks: Marks::BOLD.with(Marks::STRUCK).with(Marks::DIM),
+    underline: Underline::Dashed,
+    underline_color: Paint::Rgb {
+        red: 255,
+        green: 255,
+        blue: 255,
+    },
+};
+
+fn whole(look: Look) -> Cell {
+    Cell::new('x', Kind::Wide, look).wrapping(true)
+}
+
+// The pen is a cell changed a field at a time: each change must leave
+// what packing the whole look anew would.
+#[test]
+fn a_cell_with_one_color_changed_is_the_cell_packed_whole() {
+    let paints = [
+        Paint::Default,
+        Paint::Named(0),
+        Paint::Named(255),
+        Paint::Indexed(200),
+        Paint::Rgb {
+            red: 255,
+            green: 1,
+            blue: 254,
+        },
+    ];
+    for look in [Look::default(), FULL] {
+        for paint in paints {
+            let foreground = Look {
+                foreground: paint,
+                ..look
+            };
+            let background = Look {
+                background: paint,
+                ..look
+            };
+            let underline_color = Look {
+                underline_color: paint,
+                ..look
+            };
+            assert_eq!(whole(look).with_foreground(paint), whole(foreground));
+            assert_eq!(whole(look).with_background(paint), whole(background));
+            assert_eq!(
+                whole(look).with_underline_color(paint),
+                whole(underline_color)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_cell_with_a_mark_or_an_underline_changed_is_the_cell_packed_whole() {
+    for look in [Look::default(), FULL] {
+        for underline in [Underline::None, Underline::Single, Underline::Dashed] {
+            let wanted = Look { underline, ..look };
+            assert_eq!(whole(look).with_underline(underline), whole(wanted));
+        }
+        for mark in [Marks::ITALIC, Marks::BOLD] {
+            let with = Look {
+                marks: look.marks.with(mark),
+                ..look
+            };
+            let without = Look {
+                marks: look.marks.without(mark),
+                ..look
+            };
+            assert_eq!(whole(look).marked(mark), whole(with));
+            assert_eq!(whole(look).unmarked(mark), whole(without));
+        }
+        let blank = Look {
+            background: look.background,
+            ..Look::default()
+        };
+        assert_eq!(whole(look).background_alone(), Cell::blank(blank));
+    }
+}
+
+#[test]
+fn a_cell_keeps_its_two_marks_apart_from_its_kind_and_look() {
+    let cell = Cell::new('x', Kind::WideSpare, Look::default());
+    let both = cell.joined_to(true).wrapping(true);
+    assert!(both.is_joined_to() && both.wraps());
+    assert_eq!(
+        (both.kind(), both.look(), both.character()),
+        (cell.kind(), cell.look(), cell.character())
+    );
+    assert_eq!(both.joined_to(false).wrapping(false), cell);
+}

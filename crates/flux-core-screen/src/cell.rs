@@ -1,6 +1,7 @@
 use crate::constants::{
-    BACKGROUND_SHIFT, CHARACTER_BITS, FOREGROUND_SHIFT, KIND_BITS, KIND_SHIFT, MARKS_BITS,
-    MARKS_SHIFT, PAINT_BITS, UNDERLINE_BITS, UNDERLINE_COLOR_SHIFT, UNDERLINE_SHIFT,
+    BACKGROUND_SHIFT, CHARACTER_BITS, FOREGROUND_SHIFT, JOINED_SHIFT, KIND_BITS, KIND_SHIFT,
+    MARKS_BITS, MARKS_SHIFT, PAINT_BITS, UNDERLINE_BITS, UNDERLINE_COLOR_SHIFT, UNDERLINE_SHIFT,
+    WRAPS_SHIFT,
 };
 use crate::look::{Look, Marks, Underline};
 use crate::paint::{Paint, low_bits};
@@ -85,6 +86,118 @@ impl Cell {
             second: self.second
                 | (look.background.packed() << BACKGROUND_SHIFT)
                 | (look.underline_color.packed() << UNDERLINE_COLOR_SHIFT),
+        }
+    }
+
+    // The same cell, with a mark of no width written onto it, or
+    // with none.
+    #[must_use]
+    pub const fn joined_to(self, joined: bool) -> Self {
+        let bit = 1 << JOINED_SHIFT;
+        Self {
+            first: if joined {
+                self.first | bit
+            } else {
+                self.first & !bit
+            },
+            second: self.second,
+        }
+    }
+
+    #[must_use]
+    pub const fn is_joined_to(self) -> bool {
+        self.first & (1 << JOINED_SHIFT) != 0
+    }
+
+    // The same cell, marked as the place its line goes on to the
+    // next row from, or not.
+    #[must_use]
+    pub const fn wrapping(self, wraps: bool) -> Self {
+        let bit = 1 << WRAPS_SHIFT;
+        Self {
+            first: if wraps {
+                self.first | bit
+            } else {
+                self.first & !bit
+            },
+            second: self.second,
+        }
+    }
+
+    #[must_use]
+    pub const fn wraps(self) -> bool {
+        self.first & (1 << WRAPS_SHIFT) != 0
+    }
+
+    // Nought for an ordinary cell. A run of cells is ordinary where
+    // these, joined by `or`, are nought: the check made before a run
+    // is written over them, with no branch for each cell.
+    pub(crate) const fn kind_bits(self) -> u64 {
+        self.first & (low_bits(KIND_BITS) << KIND_SHIFT)
+    }
+
+    // The same cell, with another foreground.
+    #[must_use]
+    pub const fn with_foreground(self, paint: Paint) -> Self {
+        Self {
+            first: (self.first & !(low_bits(PAINT_BITS) << FOREGROUND_SHIFT))
+                | (paint.packed() << FOREGROUND_SHIFT),
+            second: self.second,
+        }
+    }
+
+    #[must_use]
+    pub const fn with_background(self, paint: Paint) -> Self {
+        Self {
+            first: self.first,
+            second: (self.second & !(low_bits(PAINT_BITS) << BACKGROUND_SHIFT))
+                | (paint.packed() << BACKGROUND_SHIFT),
+        }
+    }
+
+    #[must_use]
+    pub const fn with_underline_color(self, paint: Paint) -> Self {
+        Self {
+            first: self.first,
+            second: (self.second & !(low_bits(PAINT_BITS) << UNDERLINE_COLOR_SHIFT))
+                | (paint.packed() << UNDERLINE_COLOR_SHIFT),
+        }
+    }
+
+    #[must_use]
+    pub const fn with_underline(self, underline: Underline) -> Self {
+        Self {
+            first: (self.first & !(low_bits(UNDERLINE_BITS) << UNDERLINE_SHIFT))
+                | (underline.packed() << UNDERLINE_SHIFT),
+            second: self.second,
+        }
+    }
+
+    // The same cell, with these marks more.
+    #[must_use]
+    pub const fn marked(self, marks: Marks) -> Self {
+        Self {
+            first: self.first | (wide_byte(marks.bits()) << MARKS_SHIFT),
+            second: self.second,
+        }
+    }
+
+    // The same cell, without these marks.
+    #[must_use]
+    pub const fn unmarked(self, marks: Marks) -> Self {
+        Self {
+            first: self.first & !(wide_byte(marks.bits()) << MARKS_SHIFT),
+            second: self.second,
+        }
+    }
+
+    // A cell that holds nothing, in this cell's background: what an
+    // erase leaves.
+    #[must_use]
+    pub const fn background_alone(self) -> Self {
+        Self {
+            first: 0,
+            second: self.second & (low_bits(PAINT_BITS) << BACKGROUND_SHIFT),
         }
     }
 

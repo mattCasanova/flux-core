@@ -1,17 +1,11 @@
+use crate::lines::{scroll_down_from, scroll_up_from};
 use crate::screen::Screen;
 use crate::write::wrap;
 
 pub(crate) fn line_feed(screen: &mut Screen) {
     let next = screen.cursor.row + 1;
     if next == screen.region.end {
-        // Rows that leave the top of the screen itself go to
-        // wait; those that leave a region that starts lower are
-        // gone.
-        let kept = screen.region.start == 0;
-        let scrolled = screen
-            .rows
-            .scroll_up(screen.region.clone(), 1, screen.blank(), kept);
-        screen.done(scrolled);
+        scroll_up_from(screen, screen.region.start, 1);
     } else if next < screen.rows.on_screen() {
         screen.cursor.row = next;
     } else {
@@ -21,10 +15,7 @@ pub(crate) fn line_feed(screen: &mut Screen) {
 
 pub(crate) fn reverse_line_feed(screen: &mut Screen) {
     if screen.cursor.row == screen.region.start {
-        let scrolled = screen
-            .rows
-            .scroll_down(screen.region.clone(), 1, screen.blank());
-        screen.done(scrolled);
+        scroll_down_from(screen, screen.region.start, 1);
     } else {
         screen.cursor.row = screen.cursor.row.saturating_sub(1);
     }

@@ -92,22 +92,76 @@ const LOOKS: &[&str] = &[
     "\x1b[25m",
 ];
 
-// What step 3 of the plan builds: text, the plain controls, the sets
-// of characters and the pen.
-fn written(seed: u64, pieces: usize) -> Vec<u8> {
-    let mut seeded = Seeded(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-    let mut bytes = Vec::new();
-    for _ in 0..pieces {
-        let piece = match seeded.next(10) {
-            0..=3 => seeded.one_of(WORDS),
-            4 => seeded.one_of(ODD),
-            5..=7 => seeded.one_of(CONTROLS),
-            8 => seeded.one_of(SETS),
-            _ => seeded.one_of(LOOKS),
-        };
-        bytes.extend_from_slice(piece.as_bytes());
+// The last bytes of the sequences step 4 builds: moves, erases,
+// inserts, deletes, scrolls, tabs and the region.
+const MOVES: &[&str] = &[
+    "A", "B", "C", "D", "E", "F", "G", "H", "I", "Z", "`", "a", "d", "e", "f",
+];
+const CHANGES: &[&str] = &["@", "P", "X", "L", "M", "S", "T", "J", "K", "g", "r"];
+const SHORT: &[&str] = &[
+    "\x1b7", "\x1b8", "\x1b[s", "\x1b[u", "\x1bH", "\x1b#8", "\x1b[r", "\x1b[3J",
+];
+
+fn number(seeded: &mut Seeded) -> String {
+    match seeded.next(12) {
+        0 => String::new(),
+        1 => "0".to_owned(),
+        2 => "999".to_owned(),
+        _ => seeded.next(9).to_string(),
     }
-    bytes
+}
+
+fn sequence(seeded: &mut Seeded, last: &[&str]) -> String {
+    let (first, second) = (number(seeded), number(seeded));
+    let last = seeded.one_of(last);
+    if seeded.next(3) == 0 {
+        format!("\x1b[{first};{second}{last}")
+    } else {
+        format!("\x1b[{first}{last}")
+    }
+}
+
+// What the plan's steps have built so far: text, the plain controls,
+// the sets of characters and the pen (step 3); moves, erases,
+// inserts, deletes, scrolls, tabs, the region, the saved cursor
+// (step 4).
+fn written(seed: u64, pieces: usize) -> Vec<String> {
+    let mut seeded = Seeded(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut made = Vec::new();
+    for _ in 0..pieces {
+        let piece = match seeded.next(16) {
+            0..=4 => seeded.one_of(WORDS).to_owned(),
+            5 => seeded.one_of(ODD).to_owned(),
+            6..=7 => seeded.one_of(CONTROLS).to_owned(),
+            8 => seeded.one_of(SETS).to_owned(),
+            9 => seeded.one_of(LOOKS).to_owned(),
+            10..=12 => sequence(&mut seeded, MOVES),
+            13..=14 => sequence(&mut seeded, CHANGES),
+            _ => seeded.one_of(SHORT).to_owned(),
+        };
+        made.push(piece);
+    }
+    made
+}
+
+fn joined(pieces: &[String]) -> Vec<u8> {
+    pieces.concat().into_bytes()
+}
+
+// The fewest of a stream's pieces that still fail, found by leaving
+// each out in turn: what is left is short enough to read.
+fn fewest(mut pieces: Vec<String>, fails: impl Fn(&[u8]) -> bool) -> String {
+    let mut at = 0;
+    while at < pieces.len() {
+        let mut without = pieces.clone();
+        without.remove(at);
+        if fails(&joined(&without)) {
+            pieces = without;
+        } else {
+            at += 1;
+        }
+    }
+    shown(&joined(&pieces))
 }
 
 fn both(columns: usize, rows: usize, bytes: &[u8], cut: Cut) -> (Held, Held) {
@@ -129,33 +183,47 @@ fn shown(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).escape_debug().to_string()
 }
 
+fn differ(columns: usize, rows: usize, bytes: &[u8], cut: Cut) -> Vec<String> {
+    let (core, library) = both(columns, rows, bytes, cut);
+    core.differences(&library)
+}
+
+// How many made streams each test feeds: more where `SEEDS` says so,
+// for a long run by hand.
+fn seeds() -> u64 {
+    std::env::var("SEEDS")
+        .ok()
+        .and_then(|asked| asked.parse().ok())
+        .unwrap_or(20_000)
+}
+
+const SIZES: [(usize, usize); 7] = [(7, 4), (2, 3), (20, 6), (80, 24), (3, 1), (10, 2), (5, 5)];
+
 #[test]
-fn text_and_controls_leave_the_screen_the_library_s_leaves() {
-    let sizes = [(7, 4), (2, 3), (20, 6), (80, 24), (3, 1), (10, 2), (5, 5)];
-    for seed in 0..3_000_u64 {
-        let (columns, rows) = sizes[usize::try_from(seed).expect("small") % sizes.len()];
-        let bytes = written(seed, 40);
-        let (core, library) = both(columns, rows, &bytes, Cut::Whole);
-        assert!(
-            core == library,
-            "seed {seed}, {columns} by {rows}: {}\n{:#?}",
-            shown(&bytes),
-            core.differences(&library)
-        );
+fn what_is_written_leaves_the_screen_the_library_s_leaves() {
+    for seed in 0..seeds() {
+        let (columns, rows) = SIZES[usize::try_from(seed).expect("small") % SIZES.len()];
+        let pieces = written(seed, 40);
+        if differ(columns, rows, &joined(&pieces), Cut::Whole).is_empty() {
+            continue;
+        }
+        let least = fewest(pieces, |bytes| {
+            !differ(columns, rows, bytes, Cut::Whole).is_empty()
+        });
+        panic!("seed {seed}, {columns} by {rows}: {least}");
     }
 }
 
 #[test]
 fn and_the_same_at_every_cut() {
     for seed in 0..300_u64 {
-        let bytes = written(seed, 30);
+        let bytes = joined(&written(seed, 30));
         for cut in [Cut::Each(1), Cut::Each(5), Cut::At(bytes.len() / 3)] {
-            let (core, library) = both(9, 4, &bytes, cut);
+            let found = differ(9, 4, &bytes, cut);
             assert!(
-                core == library,
-                "seed {seed}, {cut:?}: {}\n{:#?}",
-                shown(&bytes),
-                core.differences(&library)
+                found.is_empty(),
+                "seed {seed}, {cut:?}: {}\n{found:#?}",
+                shown(&bytes)
             );
         }
     }
@@ -173,32 +241,37 @@ fn many_rows_go_up_as_the_library_s_do() {
     assert!(core == library, "{:#?}", core.differences(&library));
 }
 
+fn quick_and_plain_differ(columns: usize, rows: usize, bytes: &[u8]) -> (Vec<String>, u64) {
+    let mut quick = Core::new(columns, rows);
+    let mut plain = Core::plain_only(columns, rows);
+    quick.read(bytes);
+    plain.read(bytes);
+    assert_eq!(
+        plain.screen().runs_written_straight(),
+        0,
+        "the switch is shut"
+    );
+    let straight = quick.screen().runs_written_straight();
+    (quick.held().differences(&plain.held()), straight)
+}
+
 // The straight way of writing a run against the plain way, which is
 // its judge: a screen with the straight way shut must hold the same.
 #[test]
 fn a_run_written_straight_leaves_what_the_plain_way_leaves() {
-    let sizes = [(7, 4), (2, 3), (20, 6), (80, 24), (3, 1), (10, 2), (5, 5)];
     let mut straight = 0;
-    for seed in 0..3_000_u64 {
-        let (columns, rows) = sizes[usize::try_from(seed).expect("small") % sizes.len()];
-        let bytes = written(seed.wrapping_add(50_000), 40);
-        let mut quick = Core::new(columns, rows);
-        let mut plain = Core::plain_only(columns, rows);
-        quick.read(&bytes);
-        plain.read(&bytes);
-        assert_eq!(
-            plain.screen().runs_written_straight(),
-            0,
-            "the switch is shut"
-        );
-        straight += quick.screen().runs_written_straight();
-        let (quick, plain) = (quick.held(), plain.held());
-        assert!(
-            quick == plain,
-            "seed {seed}, {columns} by {rows}: {}\n{:#?}",
-            shown(&bytes),
-            quick.differences(&plain)
-        );
+    for seed in 0..seeds() {
+        let (columns, rows) = SIZES[usize::try_from(seed).expect("small") % SIZES.len()];
+        let pieces = written(seed.wrapping_add(50_000), 40);
+        let (found, runs) = quick_and_plain_differ(columns, rows, &joined(&pieces));
+        straight += runs;
+        if found.is_empty() {
+            continue;
+        }
+        let least = fewest(pieces, |bytes| {
+            !quick_and_plain_differ(columns, rows, bytes).0.is_empty()
+        });
+        panic!("seed {seed}, {columns} by {rows}: {least}");
     }
     assert!(
         straight > 10_000,
