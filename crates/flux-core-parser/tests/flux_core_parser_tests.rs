@@ -898,3 +898,51 @@ fn an_osc_is_handed_on_whole_or_refused_as_the_reader_does() {
         stops_where_the_reader_does(&bytes, &[Cut::Whole, Cut::Each(4096)]);
     }
 }
+
+const EVERY_CUT_UP_TO: usize = 96;
+const INPUTS_IN_THE_CORPUS: usize = 3623;
+
+fn cuts_for(bytes: &[u8]) -> Vec<Cut> {
+    if bytes.len() <= EVERY_CUT_UP_TO {
+        every_cut(bytes)
+    } else {
+        vec![
+            Cut::Whole,
+            Cut::Each(1),
+            Cut::Each(3),
+            Cut::Each(7),
+            Cut::Each(64),
+        ]
+    }
+}
+
+// Ghostty's fuzzer went looking for the corners of a parser. Its
+// finds are fed to this one and to `vte`: the same calls, the same
+// things found by the machine, the same stops.
+#[test]
+fn what_ghosttys_fuzzer_found_is_read_as_vte_reads_it() {
+    let inputs = flux_core_judge::ghostty_fuzz();
+    assert_eq!(inputs.len(), INPUTS_IN_THE_CORPUS);
+    for (number, bytes) in inputs.into_iter().enumerate() {
+        let wanted = calls(bytes, Cut::Whole);
+        let found = flux_core_judge::found(bytes, Cut::Whole);
+        let stops = flux_core_judge::stops(bytes);
+        for cut in cuts_for(bytes) {
+            assert_eq!(
+                told(bytes, cut),
+                wanted,
+                "calls, input {number}, {cut:?}, {bytes:x?}"
+            );
+            assert_eq!(
+                support::finds::found(bytes, cut),
+                found,
+                "found, input {number}, {cut:?}"
+            );
+            assert_eq!(
+                support::stopped::stopped(bytes, cut),
+                stops,
+                "stops, input {number}, {cut:?}"
+            );
+        }
+    }
+}

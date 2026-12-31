@@ -1,5 +1,6 @@
 mod call;
 mod constants;
+mod corpus;
 mod cut;
 mod finder;
 mod found;
@@ -8,6 +9,7 @@ mod made;
 mod old;
 
 pub use call::{Call, Counted, Written};
+pub use corpus::ghostty_fuzz;
 pub use cut::{Cut, pieces};
 pub use finder::{Reader, Seen, Stops, stops};
 pub use found::{Found, OldMachine, Tally, found};

@@ -126,3 +126,4 @@ pub(crate) const BROKEN: &[&[u8]] = &[
 pub(crate) const OSC_MOST: usize = 2 * 1024 * 1024;
 pub(crate) const OSC_PARTS_KEPT: usize = 16;
 pub(crate) const ZSH_DRAWS_AFTER: [u16; 3] = [0, 27, 24];
+pub(crate) const LENGTH_BYTES: usize = 4;
