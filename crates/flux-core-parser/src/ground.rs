@@ -2,38 +2,24 @@ use core::str;
 
 use crate::constants::{C1_LEAD, DELETE, FIRST_C1, FIRST_PRINTABLE, LAST_C1, LAST_C1_BYTE};
 use crate::kept::{Kept, Next};
-use crate::kinds::CharsetSlot;
-use crate::sink::Sink;
+use crate::raw::Raw;
 
 const fn is_c1(character: char) -> bool {
     matches!(character, FIRST_C1..=LAST_C1)
 }
 
-pub(crate) fn control<S: Sink>(byte: u8, sink: &mut S) {
-    match byte {
-        0x07 => sink.bell(),
-        0x08 => sink.backspace(),
-        0x09 => sink.tab(1),
-        0x0A..=0x0C => sink.line_feed(),
-        0x0D => sink.carriage_return(),
-        0x0E => sink.shift_charset(CharsetSlot::G1),
-        0x0F => sink.shift_charset(CharsetSlot::G0),
-        0x1A => sink.substitute(),
-        _ => {}
-    }
-}
-
 // One character, whole. A C1 control is a character to UTF-8 and a
-// control to a terminal: nothing is printed for it.
-pub(crate) fn character<S: Sink>(character: char, sink: &mut S) {
-    if !is_c1(character) {
-        sink.character(character);
+// control to a terminal: it is told as a control, by its low byte.
+pub(crate) fn character<S: Raw>(character: char, sink: &mut S) {
+    match u8::try_from(u32::from(character)) {
+        Ok(byte) if is_c1(character) => sink.control(byte),
+        _ => sink.character(character),
     }
 }
 
 // The bytes from the start of `bytes` that can be printed: none of
 // them a control or DEL. What follows them is handed back.
-pub(crate) fn printable<'a, S: Sink>(bytes: &'a [u8], kept: &mut Kept, sink: &mut S) -> &'a [u8] {
+pub(crate) fn printable<'a, S: Raw>(bytes: &'a [u8], kept: &mut Kept, sink: &mut S) -> &'a [u8] {
     let ends = bytes
         .iter()
         .position(|byte| *byte < FIRST_PRINTABLE || *byte == DELETE)
@@ -48,9 +34,9 @@ pub(crate) fn printable<'a, S: Sink>(bytes: &'a [u8], kept: &mut Kept, sink: &mu
 }
 
 // A run with bytes past ASCII in it. What is UTF-8 is printed; each
-// stretch that is not becomes one U+FFFD, or nothing where it is a
+// stretch that is not becomes one U+FFFD, or a control where it is a
 // lone C1 byte; and a character the read's end cut short is kept.
-fn text<S: Sink>(mut run: &[u8], read_ends_here: bool, kept: &mut Kept, sink: &mut S) {
+fn text<S: Raw>(mut run: &[u8], read_ends_here: bool, kept: &mut Kept, sink: &mut S) {
     loop {
         let wrong = match str::from_utf8(run) {
             Ok(whole) => return printed(whole, sink),
@@ -70,9 +56,9 @@ fn text<S: Sink>(mut run: &[u8], read_ends_here: bool, kept: &mut Kept, sink: &m
             }
             return;
         };
-        let lone_c1 = bad == 1 && rest.first().is_some_and(|byte| *byte <= LAST_C1_BYTE);
-        if !lone_c1 {
-            sink.character(char::REPLACEMENT_CHARACTER);
+        match rest.first() {
+            Some(byte) if bad == 1 && *byte <= LAST_C1_BYTE => sink.control(*byte),
+            _ => sink.character(char::REPLACEMENT_CHARACTER),
         }
         run = rest.get(bad..).unwrap_or_default();
     }
@@ -80,16 +66,24 @@ fn text<S: Sink>(mut run: &[u8], read_ends_here: bool, kept: &mut Kept, sink: &m
 
 // A run is handed over as ASCII if and only if every byte of it is:
 // a sink may write such a run with no look at its characters.
-fn printed<S: Sink>(text: &str, sink: &mut S) {
+fn printed<S: Raw>(text: &str, sink: &mut S) {
     if !text.as_bytes().contains(&C1_LEAD) {
         return run(text, sink);
     }
-    for piece in text.split(is_c1) {
-        run(piece, sink);
+    let mut rest = text;
+    while let Some(at) = rest.find(is_c1) {
+        let (before, from) = rest.split_at(at);
+        run(before, sink);
+        let mut characters = from.chars();
+        if let Some(c1) = characters.next() {
+            character(c1, sink);
+        }
+        rest = characters.as_str();
     }
+    run(rest, sink);
 }
 
-fn run<S: Sink>(text: &str, sink: &mut S) {
+fn run<S: Raw>(text: &str, sink: &mut S) {
     if text.is_empty() {
         return;
     }
@@ -102,7 +96,7 @@ fn run<S: Sink>(text: &str, sink: &mut S) {
 
 // The bytes that finish a character kept from the read before, or
 // show that nothing will. What is left of the read is handed back.
-pub(crate) fn finish<'a, S: Sink>(mut bytes: &'a [u8], kept: &mut Kept, sink: &mut S) -> &'a [u8] {
+pub(crate) fn finish<'a, S: Raw>(mut bytes: &'a [u8], kept: &mut Kept, sink: &mut S) -> &'a [u8] {
     while let Some((byte, after)) = bytes.split_first() {
         match kept.next(*byte) {
             Next::Short => bytes = after,

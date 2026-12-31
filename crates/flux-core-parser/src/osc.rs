@@ -1,0 +1,61 @@
+use crate::constants::MOST_OSC_PARTS;
+
+// An OSC as the program wrote it: its bytes with the `;` between its
+// parts and every C0 control left out, and where each part lies.
+#[derive(Clone, Copy, Debug)]
+pub struct Osc<'a> {
+    bytes: &'a [u8],
+    parts: &'a [(usize, usize)],
+}
+
+impl<'a> Osc<'a> {
+    pub fn parts(&self) -> impl Iterator<Item = &'a [u8]> + use<'a> {
+        let bytes = self.bytes;
+        self.parts
+            .iter()
+            .map(move |(from, to)| bytes.get(*from..*to).unwrap_or_default())
+    }
+}
+
+// The OSC being read. `vte` keeps 16 parts and no more: what follows
+// the sixteenth `;` is in no part, and is lost with no word. This
+// keeps to that, so that both hand on the same OSC.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct OscSoFar {
+    bytes: Vec<u8>,
+    parts: [(usize, usize); MOST_OSC_PARTS],
+    held: usize,
+}
+
+impl OscSoFar {
+    pub(crate) fn clear(&mut self) {
+        self.bytes.clear();
+        self.held = 0;
+    }
+
+    pub(crate) fn byte(&mut self, byte: u8) {
+        self.bytes.push(byte);
+    }
+
+    pub(crate) fn part_ends(&mut self) {
+        let from = match self
+            .held
+            .checked_sub(1)
+            .and_then(|before| self.parts.get(before))
+        {
+            Some((_, ended)) => *ended,
+            None => 0,
+        };
+        if let Some(part) = self.parts.get_mut(self.held) {
+            *part = (from, self.bytes.len());
+            self.held += 1;
+        }
+    }
+
+    pub(crate) fn whole(&self) -> Osc<'_> {
+        Osc {
+            bytes: &self.bytes,
+            parts: self.parts.get(..self.held).unwrap_or_default(),
+        }
+    }
+}

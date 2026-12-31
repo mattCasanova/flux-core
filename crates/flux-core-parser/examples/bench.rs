@@ -14,17 +14,21 @@ use std::fs;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use flux_core_judge::{Counted, Heard, Old, as_a_pty_gives};
+use flux_core_judge::{Counted, Heard, Old, OldMachine, Tally, as_a_pty_gives};
 use flux_core_parser::{
-    Charset, CharsetSlot, CursorShape, CursorStyle, KeyboardApply, KeyboardModes, LineErase, Link,
-    Look, Mode, ModifyOtherKeys, Parser, PrivateMode, Rgb, ScreenErase, Sink, TabClear, TextPath,
-    TextUpdate,
+    Charset, CharsetSlot, CursorShape, CursorStyle, Flow, KeyboardApply, KeyboardModes, LineErase,
+    Link, Look, Machine, Mode, ModifyOtherKeys, Numbers, Osc, Parser, PrivateMode, Raw, Rgb,
+    ScreenErase, Sink, TabClear, TextPath, TextUpdate,
 };
 
 // The most a read of a PTY gives on a Mac.
 const BYTES_A_READ: usize = 1024;
 const VTE: &str = "vte";
 const CORE: &str = "core";
+// The two machines with no layer over them: what is found is counted
+// and nothing is said of what it means.
+const VTE_MACHINE: &str = "vte-machine";
+const MACHINE: &str = "machine";
 // Reads the file and parses nothing: what the program costs before
 // its work begins, to be taken off the others' counts.
 const NOTHING: &str = "nothing";
@@ -84,7 +88,79 @@ fn parsed(way: &str, written: &[u8], bytes_a_read: usize) -> Option<Counted> {
         }
         return Some(counts.0);
     }
+    if way == VTE_MACHINE {
+        let mut old = OldMachine::new();
+        let mut tally = Tally::default();
+        for read in reads {
+            old.read(read, &mut tally);
+        }
+        return Some(tally.0);
+    }
+    if way == MACHINE {
+        let mut machine = Machine::new();
+        let mut finds = Finds::default();
+        for read in reads {
+            let mut rest = read;
+            while !rest.is_empty() {
+                let taken = machine.advance(rest, &mut finds);
+                rest = rest.get(taken..).unwrap_or_default();
+            }
+        }
+        return Some(finds.0);
+    }
     None
+}
+
+#[derive(Default)]
+struct Finds(Counted);
+
+impl Finds {
+    const fn found(&mut self) -> Flow {
+        self.0.calls += 1;
+        Flow::On
+    }
+}
+
+impl Raw for Finds {
+    fn ascii(&mut self, run: &[u8]) {
+        self.0.characters += as_u64(run.len());
+    }
+
+    fn text(&mut self, run: &str) {
+        self.0.characters += as_u64(run.chars().count());
+    }
+
+    fn character(&mut self, _: char) {
+        self.0.characters += 1;
+    }
+
+    fn control(&mut self, _: u8) {
+        self.0.calls += 1;
+    }
+
+    fn escape(&mut self, _: &[u8], _: bool, _: u8) -> Flow {
+        self.found()
+    }
+
+    fn csi(&mut self, _: &Numbers, _: &[u8], _: bool, _: u8) -> Flow {
+        self.found()
+    }
+
+    fn osc(&mut self, _: &Osc<'_>, _: bool) -> Flow {
+        self.found()
+    }
+
+    fn string_begins(&mut self, _: &Numbers, _: &[u8], _: bool, _: u8) {
+        self.0.calls += 1;
+    }
+
+    fn string_byte(&mut self, _: u8) {
+        self.0.calls += 1;
+    }
+
+    fn string_ends(&mut self) {
+        self.0.calls += 1;
+    }
 }
 
 // The core's sink that only counts, as `vte`'s keeper does: a
@@ -161,6 +237,8 @@ fn say(line: &str) {
     reason = "an example run by hand: what was wrong with how it was run"
 )]
 fn usage(wrong: &str) -> ExitCode {
-    eprintln!("bench: {wrong}\nbench FILE WAY [BYTES_A_READ], where WAY is vte, core or nothing");
+    eprintln!(
+        "bench: {wrong}\nbench FILE WAY [BYTES_A_READ], where WAY is vte, core, vte-machine, machine or nothing"
+    );
     ExitCode::FAILURE
 }

@@ -261,3 +261,82 @@ fn every_character_comes_whole_however_it_is_cut() {
         }
     }
 }
+
+const EVERY_BYTE: u16 = 256;
+const MACHINE_SEEDS: u64 = 2000;
+
+// The machine is held to `vte`'s machine, fed whole, as the parser
+// is to `vte`'s layer: the same things found, with the same numbers
+// and marks, wherever the bytes are cut.
+fn finds_what_vte_finds(bytes: &[u8], what: &str) {
+    let judge = flux_core_judge::found(bytes, Cut::Whole);
+    for cut in every_cut(bytes) {
+        assert_eq!(
+            support::finds::found(bytes, cut),
+            judge,
+            "{what}, {cut:?}, {bytes:x?}"
+        );
+    }
+}
+
+#[test]
+fn the_machine_finds_what_vtes_does_at_every_cut() {
+    for seed in 0..MACHINE_SEEDS {
+        finds_what_vte_finds(&mix(seed, PIECES), &format!("seed {seed}"));
+    }
+}
+
+// Every way into a sequence, then every byte there is, then a way
+// out: each cell of the table, and the byte after.
+#[test]
+fn every_byte_in_every_state_is_as_vte_has_it() {
+    let heads: [&[u8]; 14] = [
+        b"\x1b",
+        b"\x1b ",
+        b"\x1b[",
+        b"\x1b[1",
+        b"\x1b[1;",
+        b"\x1b[?",
+        b"\x1b[1 ",
+        b"\x1b[1 1",
+        b"\x1bP",
+        b"\x1bP1",
+        b"\x1bP1 ",
+        b"\x1bP1 1",
+        b"\x1bPq",
+        b"\x1b]0;a",
+    ];
+    let tail = b"1;2m\x1b\\a\x07b";
+    for head in heads.iter().chain(&[&b"\x1bX"[..], b"\x1b_", b"\x1b^"]) {
+        for first in 0..EVERY_BYTE {
+            for second in [
+                0x1B_u16, 0x18, 0x30, 0x3A, 0x3B, 0x3F, 0x20, 0x6D, 0x9C, 0x07, 0x7F,
+            ] {
+                let mut bytes = head.to_vec();
+                bytes.extend([first, second].map(|byte| u8::try_from(byte).unwrap_or(0)));
+                bytes.extend(tail);
+                finds_what_vte_finds(&bytes, "a byte in a state");
+            }
+        }
+    }
+}
+
+#[test]
+fn numbers_and_parts_past_the_most_kept_are_as_vte_has_them() {
+    for count in 28..40_usize {
+        for separator in [";", ":"] {
+            let numbers = vec!["7"; count].join(separator);
+            for close in ["m", ";m", " q", "\x1b\\"] {
+                finds_what_vte_finds(format!("\x1b[{numbers}{close}").as_bytes(), "a CSI");
+                finds_what_vte_finds(format!("\x1bP{numbers}{close}").as_bytes(), "a string");
+            }
+        }
+    }
+    for count in 0..20_usize {
+        let parts = vec!["ab"; count].join(";");
+        finds_what_vte_finds(format!("\x1b]{parts}\x07").as_bytes(), "an OSC");
+        finds_what_vte_finds(format!("\x1b]{parts};\x1b\\").as_bytes(), "an OSC");
+    }
+    finds_what_vte_finds(b"\x1b[99999999;65535;65536m", "a number past the most");
+    finds_what_vte_finds(b"\x1b[!\"#$%m\x1b(((B", "more intermediates than are kept");
+}

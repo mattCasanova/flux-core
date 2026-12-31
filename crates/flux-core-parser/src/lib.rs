@@ -2,16 +2,26 @@ mod constants;
 mod ground;
 mod kept;
 mod kinds;
+mod layer;
 mod look;
+mod machine;
 mod mode;
+mod numbers;
+mod osc;
 mod parser;
+mod raw;
 mod sink;
+mod table;
 
 pub use kinds::{
     Charset, CharsetSlot, CursorShape, CursorStyle, KeyboardApply, KeyboardModes, LineErase, Link,
     ModifyOtherKeys, ScreenErase, TabClear, TextPath, TextUpdate,
 };
 pub use look::{Color, Look, Named, Rgb};
+pub use machine::Machine;
 pub use mode::{Mode, PrivateMode};
+pub use numbers::Numbers;
+pub use osc::Osc;
 pub use parser::{Parser, Step};
+pub use raw::{Flow, Raw};
 pub use sink::Sink;

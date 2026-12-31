@@ -12,7 +12,8 @@
 #   scripts/bench-parser.sh [bytes_a_read...]
 #
 #   FLOODS="colored long-lines"   only these files
-#   WAYS="vte"                    only these ways (vte, core)
+#   WAYS="vte"                    only these ways (vte, core,
+#                                 vte-machine, machine)
 #
 # Run it outside Claude Code's sandbox: `/usr/bin/time -l` counts
 # nothing inside it.
