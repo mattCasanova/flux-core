@@ -8,6 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dev-dependencies]
+vte = { workspace = true }
 flux-core-judge = { path = "../flux-core-judge" }
 
 [lints]

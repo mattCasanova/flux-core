@@ -117,6 +117,16 @@ macro_rules! counted {
     };
 }
 
+macro_rules! named {
+    ($( $name:ident ( $( $arg:ident : $kind:ty ),* ) )*) => {
+        &[$( stringify!($name) ),*]
+    };
+}
+
+// The name of every call a keeper can be told of through the list
+// above, for a test that none is left unmapped.
+pub const CALLS: &[&str] = every_call!(named);
+
 impl Handler for Heard<Written> {
     fn input(&mut self, c: char) {
         self.0.character(c);
