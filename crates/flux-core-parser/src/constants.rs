@@ -54,3 +54,16 @@ pub(crate) const PRIVATE_MARK: &[u8] = b"?";
 // The bytes that end a CSI.
 pub(crate) const FIRST_LAST_BYTE: u8 = 0x40;
 pub(crate) const LAST_LAST_BYTE: u8 = 0x7E;
+// For looking at eight bytes as one number: a 1 in each byte, each
+// byte's top bit, and the eight.
+pub(crate) const EACH_BYTE: u64 = 0x0101_0101_0101_0101;
+pub(crate) const TOP_BITS: u64 = 0x8080_8080_8080_8080;
+pub(crate) const WORD: usize = 8;
+pub(crate) const C1_IN_UTF8: usize = 2;
+// To turn a count of bits into the whole bytes under it.
+pub(crate) const BITS_IN_A_BYTE_LESS_ONE: u32 = 7;
+pub(crate) const BYTE_SHIFT: u32 = 3;
+// The least byte that begins a character of more than one byte.
+pub(crate) const FIRST_LEAD: u8 = 0xC0;
+// A character's start that wants more is three bytes at the most.
+pub(crate) const MOST_BYTES_A_START: usize = 3;
