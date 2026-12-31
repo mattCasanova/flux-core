@@ -32,7 +32,7 @@ pub fn lines_of(rows: &[SeenRow]) -> Vec<SeenLine> {
     lines
 }
 
-fn is_blank(cell: &SeenCell) -> bool {
+pub(crate) fn is_blank(cell: &SeenCell) -> bool {
     matches!(cell.character, ' ' | '\t')
         && cell.look.background == Paint::Default
         && !cell.look.marks.has(Marks::INVERSE)

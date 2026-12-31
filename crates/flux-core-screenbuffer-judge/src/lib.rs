@@ -1,3 +1,4 @@
+mod by_hand;
 mod constants;
 mod core;
 mod core_seen;

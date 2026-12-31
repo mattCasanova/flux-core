@@ -28,7 +28,7 @@ pub(crate) fn above(grid: &Grid<Cell>) -> Vec<SeenRow> {
         .collect()
 }
 
-fn seen_row(grid: &Grid<Cell>, line: Line) -> SeenRow {
+pub(crate) fn seen_row(grid: &Grid<Cell>, line: Line) -> SeenRow {
     let row = &grid[line];
     let cells: Vec<SeenCell> = (0..grid.columns())
         .map(|column| seen_cell(&row[Column(column)]))

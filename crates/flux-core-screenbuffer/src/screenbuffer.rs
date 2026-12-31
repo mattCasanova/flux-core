@@ -3,6 +3,7 @@ use std::ops::Range;
 use flux_core_parser::{Charset, CharsetSlot, CursorShape, Pushes, Rgb};
 
 use crate::answers::Answer;
+use crate::callers;
 use crate::cell::Cell;
 use crate::constants::{COLORS, DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, TAB_EVERY, WIDEST};
 use crate::cursor::Cursor;
@@ -228,6 +229,48 @@ impl ScreenBuffer {
                 usize::from(count) / (self.rows.columns() / WIDEST).max(1) + 1
             }
         }
+    }
+
+    // What a caller does to the screen in front with no byte read
+    // (`callers.rs`). A line starts at this row of the screen.
+    pub fn line_starts_at(&mut self, row: usize) {
+        callers::line_starts_at(self, row);
+    }
+
+    // The cursor is here, and owes no wrap.
+    pub fn put_cursor(&mut self, row: usize, column: usize) {
+        callers::put_cursor(self, row, column);
+    }
+
+    pub fn cursor_to_row(&mut self, row: usize) {
+        callers::cursor_to_row(self, row);
+    }
+
+    // The newest rows that wait come down onto the screen's top, and
+    // as many leave its foot for good: how many came.
+    pub fn bring_down(&mut self, most: usize) -> usize {
+        callers::bring_down(self, most)
+    }
+
+    // Every row that waits and so many of the screen's first leave
+    // for good, each given as it goes, oldest first: how many went.
+    // What stays moves to the screen's top.
+    pub fn take_from_the_top<Each: FnMut(&[Cell])>(
+        &mut self,
+        of_the_screen: usize,
+        each: Each,
+    ) -> usize {
+        callers::take_from_the_top(self, of_the_screen, each)
+    }
+
+    pub fn leave_empty(&mut self) {
+        callers::leave_empty(self);
+    }
+
+    // How many rows of the screen a program has come to.
+    #[must_use]
+    pub fn last_written(&self) -> usize {
+        callers::last_written(self)
     }
 
     // What has changed on the screen in front since this was last

@@ -4,13 +4,14 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::test::TermSize;
 use alacritty_terminal::term::{Config, Osc52, TermMode, color};
 use alacritty_terminal::vte::ansi::{
-    CharsetIndex, Handler as _, NamedPrivateMode, PrivateMode, StandardCharset,
+    CharsetIndex, ClearMode, Handler as _, NamedPrivateMode, PrivateMode, StandardCharset,
 };
 use flux_core_parser::Parser;
 
+use crate::by_hand;
 use crate::constants::{NONE_ASKED, PAST_EVERY_ROW, ROWS_KEPT};
 use crate::hears::Hears;
-use crate::held::Held;
+use crate::held::{Held, SeenRow};
 use crate::seen::{above, screen};
 use crate::to_library::ToLibrary;
 
@@ -18,6 +19,7 @@ use crate::to_library::ToLibrary;
 // core's own screen is held to, and the time it is to beat.
 pub struct Library {
     term: Term<Hears>,
+    config: Config,
     hears: Hears,
     parser: Parser,
 }
@@ -37,7 +39,8 @@ impl Library {
             ..Config::default()
         };
         Self {
-            term: Term::new(config, &TermSize::new(columns, rows), hears.clone()),
+            term: Term::new(config.clone(), &TermSize::new(columns, rows), hears.clone()),
+            config,
             hears,
             parser: Parser::new(),
         }
@@ -50,6 +53,55 @@ impl Library {
     pub fn resize(&mut self, columns: usize, rows: usize) {
         self.hears.sized(columns, rows);
         self.term.resize(TermSize::new(columns, rows));
+    }
+
+    // What Flux does to the screen with its own hands (`by_hand.rs`),
+    // each as the core's own call of the same name.
+    pub fn line_starts_at_the_cursor(&mut self) {
+        by_hand::line_starts_at_the_cursor(&mut self.term);
+    }
+
+    pub fn put_cursor(&mut self, row: usize, column: usize) {
+        by_hand::put_cursor(&mut self.term, row, column);
+    }
+
+    pub fn cursor_to_row(&mut self, row: usize) {
+        by_hand::cursor_to_row(&mut self.term, row);
+    }
+
+    // The rows come down and the cursor is left on its row.
+    pub fn bring_down(&mut self, rows: usize) {
+        by_hand::bring_down(&mut self.term, &self.config, rows, |_| {});
+    }
+
+    // As before a shell's erase of all below its prompt: the rows
+    // come down, the cursor goes to the first of them, and where any
+    // came all from there down is erased, on the taller screen.
+    pub fn bring_down_and_erase(&mut self, rows: usize) {
+        by_hand::bring_down(&mut self.term, &self.config, rows, |taller| {
+            by_hand::put_cursor(taller, 0, 0);
+            if rows > 0 {
+                taller.clear_screen(ClearMode::Below);
+            }
+        });
+    }
+
+    pub fn take_from_the_top(&mut self, of_the_screen: usize) -> Vec<SeenRow> {
+        by_hand::take_from_the_top(&mut self.term, &self.config, of_the_screen)
+    }
+
+    pub fn leave_empty(&mut self) {
+        by_hand::leave_empty(&mut self.term);
+    }
+
+    #[must_use]
+    pub fn last_written(&self) -> usize {
+        by_hand::last_written(self.term.grid())
+    }
+
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.term.grid().history_size()
     }
 
     // A number that differs where the front screen's characters or

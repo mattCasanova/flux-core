@@ -8,7 +8,7 @@
 use flux_core_judge::{Cut, pieces};
 use flux_core_parser::Parser;
 use flux_core_screenbuffer::{Cell, Changed, Line, ScreenBuffer};
-use flux_core_screenbuffer_judge::{Core, Held, Library, SeenLine, lines_of};
+use flux_core_screenbuffer_judge::{Core, Held, Library, SeenLine, SeenRow, lines_of};
 
 struct Seeded(u64);
 
@@ -592,5 +592,175 @@ fn a_line_made_late_is_the_line_flux_makes_today() {
             let least = fewest(pieces, |bytes| lines_differ(bytes).is_some());
             panic!("seed {seed}, {columns} by {rows}: {least}\n{found}");
         }
+    }
+}
+
+// One of the things a caller does with no byte read, done to both:
+// to the core by its own call, to the library by hand as Flux does
+// it today. What differs in the rows taken, if any were.
+fn done_by_a_caller(which: u64, pick: u64, core: &mut Core, library: &mut Library) -> Vec<String> {
+    let pick = usize::try_from(pick).expect("small");
+    let cursor = core.buffer().cursor();
+    let (rows, columns) = (
+        core.buffer().rows().on_screen(),
+        core.buffer().rows().columns(),
+    );
+    let waiting = core.buffer().rows().waiting();
+    let (mut ours, mut theirs) = (Vec::new(), Vec::new());
+    match which {
+        0 => {
+            core.buffer_mut().line_starts_at(cursor.row);
+            library.line_starts_at_the_cursor();
+        }
+        1 => {
+            core.buffer_mut().cursor_to_row(pick % rows);
+            library.cursor_to_row(pick % rows);
+        }
+        2 => {
+            // As before a shell's erase below a prompt that began
+            // above the screen.
+            let came = core.buffer_mut().bring_down(pick % (waiting + 1));
+            core.buffer_mut().put_cursor(0, 0);
+            if came > 0 {
+                core.read(b"\x1b[J");
+            }
+            library.bring_down_and_erase(pick % (waiting + 1));
+        }
+        3 => {
+            // As after a new size: no more than there is room for
+            // under the cursor, which may then be put elsewhere.
+            let room = (rows - 1 - cursor.row).min(waiting);
+            assert_eq!(
+                core.buffer_mut().bring_down(pick % (room + 1)),
+                pick % (room + 1)
+            );
+            library.bring_down(pick % (room + 1));
+            if pick % 2 == 0 {
+                core.buffer_mut()
+                    .put_cursor(pick / 2 % rows, pick / 3 % columns);
+                library.put_cursor(pick / 2 % rows, pick / 3 % columns);
+            }
+        }
+        4 => {
+            let count = if pick % 2 == 0 {
+                cursor.row
+            } else {
+                pick / 2 % (rows + 1)
+            };
+            ours = core.take_from_the_top(count);
+            theirs = library.take_from_the_top(count);
+        }
+        _ => {
+            let count = core.buffer().last_written();
+            assert_eq!(count, library.last_written(), "the last row written");
+            ours = core.take_from_the_top(count);
+            theirs = library.take_from_the_top(count);
+            core.buffer_mut().leave_empty();
+            library.leave_empty();
+        }
+    }
+    rows_differ(&ours, theirs)
+}
+
+fn rows_differ(ours: &[SeenRow], mut theirs: Vec<SeenRow>) -> Vec<String> {
+    for cell in theirs.iter_mut().flat_map(|row| row.cells.iter_mut()) {
+        cell.joined.clear();
+        cell.link = None;
+    }
+    if ours == theirs {
+        return Vec::new();
+    }
+    let at = ours
+        .iter()
+        .zip(&theirs)
+        .position(|(our, their)| our != their);
+    vec![format!(
+        "rows taken: {} against {}, the first to differ {at:?}: {:?}\nagainst {:?}",
+        ours.len(),
+        theirs.len(),
+        at.and_then(|at| ours.get(at)),
+        at.and_then(|at| theirs.get(at)),
+    )]
+}
+
+// What Flux does to the screen itself, each against the same done to
+// the library's grid by hand: under a pen with a background, so that
+// a row blanked in the pen's color shows, and with more written
+// after, so that where the cursors and the region were left shows.
+#[test]
+fn what_a_caller_does_leaves_what_flux_s_own_hands_leave() {
+    let mut done = [0_u64; 6];
+    for seed in 0..seeds() {
+        let (columns, rows) = SIZES[usize::try_from(seed).expect("small") % SIZES.len()];
+        let mut before = written(seed.wrapping_add(1_700_000), 40);
+        let after = joined(&before.split_off(30));
+        let (which, pick) = (seed / 7 % 6, seed / 42);
+        let differ = |bytes: &[u8]| -> Option<Vec<String>> {
+            let mut core = Core::new(columns, rows);
+            let mut library = Library::new(columns, rows);
+            for screen_reads in [bytes, b"\x1b[45m"] {
+                core.read(screen_reads);
+                library.read(screen_reads);
+            }
+            if core.buffer().behind().is_some() {
+                // Flux does none of this with the other screen in front.
+                return None;
+            }
+            let mut found = done_by_a_caller(which, pick, &mut core, &mut library);
+            core.read(&after);
+            library.read(&after);
+            assert_eq!(
+                core.buffer().faults(),
+                0,
+                "the core's screen lost its place"
+            );
+            found.extend(
+                core.held()
+                    .differences(&library.held().less_what_the_core_leaves_out()),
+            );
+            Some(found)
+        };
+        let Some(found) = differ(&joined(&before)) else {
+            continue;
+        };
+        done[usize::try_from(which).expect("small")] += 1;
+        if !found.is_empty() {
+            let least = fewest(before, |bytes| {
+                differ(bytes).is_some_and(|still| !still.is_empty())
+            });
+            panic!(
+                "seed {seed}, {columns} by {rows}, doing {which} with {pick}: {least}\nthen {}\n{found:#?}",
+                shown(&after)
+            );
+        }
+    }
+    assert!(done.iter().all(|times| *times > seeds() / 12), "{done:?}");
+}
+
+// What a caller does is marked as what a program writes is.
+#[test]
+fn what_a_caller_does_is_marked_changed() {
+    for seed in 0..seeds() / 4 {
+        let (columns, rows) = SIZES[usize::try_from(seed).expect("small") % SIZES.len()];
+        let mut core = Core::new(columns, rows);
+        core.read(&joined(&written(seed.wrapping_add(2_900_000), 30)));
+        let pick = usize::try_from(seed / 42).expect("small");
+        let cursor = core.buffer().cursor();
+        let buffer = core.buffer_mut();
+        assert_eq!(buffer.take_changed(), Changed::All);
+        let before = on_screen(buffer);
+        match seed / 7 % 4 {
+            0 => buffer.line_starts_at(cursor.row),
+            1 => {
+                buffer.bring_down(pick);
+            }
+            2 => {
+                buffer.take_from_the_top(pick % (rows + 1), |_| {});
+            }
+            _ => buffer.leave_empty(),
+        }
+        let changed = buffer.take_changed();
+        let found = unmarked_change(&before, &on_screen(buffer), &changed);
+        assert_eq!(found, None, "seed {seed}");
     }
 }

@@ -130,7 +130,7 @@ fn above(rows: &Rows) -> Vec<SeenRow> {
         .collect()
 }
 
-fn seen_row(cells: &[Cell], wraps: bool) -> SeenRow {
+pub(crate) fn seen_row(cells: &[Cell], wraps: bool) -> SeenRow {
     SeenRow {
         cells: cells
             .iter()

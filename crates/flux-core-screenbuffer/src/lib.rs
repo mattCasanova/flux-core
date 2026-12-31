@@ -1,4 +1,5 @@
 mod answers;
+mod callers;
 mod cell;
 mod constants;
 mod controls;
@@ -8,6 +9,7 @@ mod line;
 mod lines;
 mod look;
 mod modes;
+mod moved;
 mod moves;
 mod paint;
 mod pen;

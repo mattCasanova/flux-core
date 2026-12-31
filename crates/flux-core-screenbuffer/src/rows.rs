@@ -3,6 +3,7 @@ use std::mem;
 use std::ops::Range;
 
 use crate::cell::Cell;
+use crate::moved;
 use crate::slots::Slots;
 
 // Which row is where. A list of slot numbers: the rows that wait
@@ -10,15 +11,15 @@ use crate::slots::Slots;
 // scroll moves numbers in that list. No cell moves for one.
 #[derive(Clone, Debug)]
 pub struct Rows {
-    slots: Slots,
-    on_screen: usize,
-    order: VecDeque<usize>,
+    pub(crate) slots: Slots,
+    pub(crate) on_screen: usize,
+    pub(crate) order: VecDeque<usize>,
     // The most rows that have waited at once since last counted
     // afresh.
-    most_waiting: usize,
+    pub(crate) most_waiting: usize,
     // Which row is where has changed since changes were last taken:
     // every row of the screen counts as changed.
-    all_changed: bool,
+    pub(crate) all_changed: bool,
 }
 
 // What has changed on the screen since changes were last taken.
@@ -314,10 +315,8 @@ impl Rows {
         })
     }
 
-    // The rows of a stretch of the screen move up by `by`. Those that
-    // leave its top go to wait where `keep` says so, and are given
-    // back to be used again where not. The rows new at its foot take
-    // `blank`.
+    // The rows of a stretch of the screen move up by `by`: those that
+    // leave its top go to wait where `keep` says so (`moved.rs`).
     //
     // # Errors
     //
@@ -330,37 +329,10 @@ impl Rows {
         blank: Cell,
         keep: bool,
     ) -> Result<(), NoSuchPlace> {
-        if rows.is_empty() || rows.end > self.on_screen {
-            return Err(NoSuchPlace);
-        }
-        let by = by.min(rows.len());
-        let waiting = self.waiting();
-        for _ in 0..by {
-            // The screen's first row, kept, is already where the
-            // newest row that waits belongs: the screen begins one
-            // row later, and nothing moves. This is every line feed
-            // at the foot of a whole screen.
-            if !(keep && rows.start == 0) {
-                let left = self.order.remove(waiting + rows.start).ok_or(NoSuchPlace)?;
-                if keep {
-                    self.order.insert(waiting, left);
-                } else {
-                    self.slots.give_back([left]);
-                }
-            }
-            let new = self.slots.fresh(blank);
-            // A row kept is one more above the screen.
-            let above = waiting + usize::from(keep);
-            self.order.insert(above + rows.end - 1, new);
-        }
-        self.most_waiting = self.most_waiting.max(self.waiting());
-        self.all_changed = true;
-        Ok(())
+        moved::up(self, rows, by, blank, keep)
     }
 
-    // The rows of a stretch of the screen move down by `by`. Those
-    // that leave its foot are given back, and the rows new at its
-    // top take `blank`.
+    // The rows of a stretch of the screen move down by `by`.
     //
     // # Errors
     //
@@ -372,22 +344,7 @@ impl Rows {
         by: usize,
         blank: Cell,
     ) -> Result<(), NoSuchPlace> {
-        if rows.is_empty() || rows.end > self.on_screen {
-            return Err(NoSuchPlace);
-        }
-        let by = by.min(rows.len());
-        let waiting = self.waiting();
-        for _ in 0..by {
-            let left = self
-                .order
-                .remove(waiting + rows.end - 1)
-                .ok_or(NoSuchPlace)?;
-            self.slots.give_back([left]);
-            let new = self.slots.fresh(blank);
-            self.order.insert(waiting + rows.start, new);
-        }
-        self.all_changed = true;
-        Ok(())
+        moved::down(self, rows, by, blank)
     }
 
     // The oldest rows that wait go, `most` of them at the most, and
@@ -396,6 +353,26 @@ impl Rows {
         let going = most.min(self.waiting());
         self.slots.give_back(self.order.drain(..going));
         going
+    }
+
+    // The newest rows that wait come down onto the screen's top, and
+    // as many leave its foot for good. How many came.
+    pub fn bring_down(&mut self, most: usize) -> usize {
+        moved::brought_down(self, most)
+    }
+
+    // Every row that waits and the screen's first rows leave for
+    // good, each given as it goes, oldest first. How many went.
+    //
+    // # Errors
+    //
+    // `NoSuchPlace` where the rows have lost their place.
+    pub fn take_from_the_top<Each: FnMut(&[Cell])>(
+        &mut self,
+        of_the_screen: usize,
+        each: Each,
+    ) -> Result<usize, NoSuchPlace> {
+        moved::taken_from_the_top(self, of_the_screen, each)
     }
 
     // The screen is `by` rows taller: the newest rows that wait come

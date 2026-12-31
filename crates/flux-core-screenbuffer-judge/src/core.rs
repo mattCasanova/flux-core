@@ -2,8 +2,8 @@ use flux_core_parser::{Found, Parser};
 use flux_core_screenbuffer::ScreenBuffer;
 
 use crate::constants::ROWS_KEPT;
-use crate::core_seen::held;
-use crate::held::Held;
+use crate::core_seen::{held, seen_row};
+use crate::held::{Held, SeenRow};
 use crate::library::sum_of;
 
 // The core's own screen, fed by the core's parser: what is held to
@@ -92,6 +92,21 @@ impl Core {
         if over > 0 {
             self.buffer.let_go(over);
         }
+    }
+
+    // The caller's own edits are made through this.
+    pub const fn buffer_mut(&mut self) -> &mut ScreenBuffer {
+        &mut self.buffer
+    }
+
+    // The rows taken from the top, as rows to hold to the library's.
+    pub fn take_from_the_top(&mut self, of_the_screen: usize) -> Vec<SeenRow> {
+        let mut rows = Vec::new();
+        self.buffer.take_from_the_top(of_the_screen, |cells| {
+            let wraps = cells.last().is_some_and(|last| last.wraps());
+            rows.push(seen_row(cells, wraps));
+        });
+        rows
     }
 
     #[must_use]
