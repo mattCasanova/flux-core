@@ -31,9 +31,13 @@ pub(crate) fn write(buffer: &mut ScreenBuffer, character: char) {
             store(buffer, ' ', Kind::EdgeSpare);
             wrap(buffer);
         }
-        store(buffer, character, Kind::Wide);
-        buffer.cursor.column += 1;
-        store(buffer, ' ', Kind::WideSpare);
+        if both_halves_stored(buffer, character) {
+            buffer.cursor.column += 1;
+        } else {
+            store(buffer, character, Kind::Wide);
+            buffer.cursor.column += 1;
+            store(buffer, ' ', Kind::WideSpare);
+        }
     } else {
         store(buffer, character, Kind::Ordinary);
     }
@@ -106,6 +110,26 @@ pub(crate) fn wrap(buffer: &mut ScreenBuffer) {
     }
     buffer.cursor.column = 0;
     buffer.cursor.wrap_owed = false;
+}
+
+// A wide character's two cells stored with the row found once, where
+// neither cell under them is any part of another: which is nearly
+// always, and is all of a page of wide text. Nothing is stored where
+// that is not so, and the plain way does it a cell at a time.
+fn both_halves_stored(buffer: &mut ScreenBuffer, character: char) -> bool {
+    let (row, column) = (buffer.cursor.row, buffer.cursor.column);
+    let pen = buffer.cursor.pen;
+    let first = pen.lettered(buffer.drawn(character)).of_kind(Kind::Wide);
+    let spare = pen.lettered(' ').of_kind(Kind::WideSpare);
+    let over = |cells: &mut [Cell]| match cells {
+        [under, next] if under.kind_bits() | next.kind_bits() == 0 => {
+            *under = first;
+            *next = spare;
+            2
+        }
+        _ => 0,
+    };
+    buffer.rows.write_within(row, column..column + 2, over) == Ok(2)
 }
 
 // One cell stored at the cursor, in the pen's look. A wide

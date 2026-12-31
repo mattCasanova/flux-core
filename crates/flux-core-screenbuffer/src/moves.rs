@@ -18,6 +18,21 @@ pub(crate) fn go_to(buffer: &mut ScreenBuffer, row: i64, column: usize) {
     buffer.cursor.wrap_owed = false;
 }
 
+// The same for a row that is not counted back from anywhere, which
+// is every place a program names outright: a program that draws a
+// screen names one before each thing it writes.
+#[inline]
+pub(crate) fn placed(buffer: &mut ScreenBuffer, row: usize, column: usize) {
+    let (from, last) = if buffer.modes.has(Modes::ORIGIN) {
+        (buffer.region.start, buffer.region.end.saturating_sub(1))
+    } else {
+        (0, buffer.rows.on_screen().saturating_sub(1))
+    };
+    buffer.cursor.row = row.saturating_add(from).min(last);
+    buffer.cursor.column = column.min(buffer.last_column());
+    buffer.cursor.wrap_owed = false;
+}
+
 fn as_i64(count: usize) -> i64 {
     i64::try_from(count).unwrap_or(i64::MAX)
 }

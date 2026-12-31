@@ -25,7 +25,7 @@ cargo build --release --locked -p flux-core-screenbuffer-judge --example screenb
 bench=target/release/examples/screenbuffer_bench
 
 if [ $# -eq 0 ]; then set -- 1024 65536; fi
-ways=${WAYS:-library}
+ways=${WAYS:-library core}
 
 # The least instructions, cycles and milliseconds of five runs, and
 # the sum of the screen each run ended with.

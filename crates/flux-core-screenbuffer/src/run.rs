@@ -50,6 +50,15 @@ fn straight(buffer: &mut ScreenBuffer, run: &[u8]) -> usize {
     let written = buffer
         .rows
         .write_within(row, column..column + most, |cells| {
+            // One character between two moves of the cursor is most
+            // of what a program that draws a screen writes: it is
+            // stored with no run made of it.
+            if let ([cell], Some(byte)) = (&mut *cells, run.first())
+                && cell.kind_bits() == 0
+            {
+                *cell = pen.lettered_ascii(*byte);
+                return 1;
+            }
             let fits = fits(cells, column);
             for (cell, byte) in cells.iter_mut().zip(run).take(fits) {
                 *cell = pen.lettered_ascii(*byte);
@@ -75,12 +84,19 @@ pub(crate) fn text(buffer: &mut ScreenBuffer, run: &str) {
             .position(|byte| !printable(byte))
             .unwrap_or(rest.len());
         let (now, later) = rest.split_at_checked(plain).unwrap_or((rest, ""));
-        ascii(buffer, now.as_bytes());
-        let mut characters = later.chars();
-        if let Some(character) = characters.next() {
+        if !now.is_empty() {
+            ascii(buffer, now.as_bytes());
+        }
+        // What follows up to the next of ASCII, each read once.
+        let mut end = later.len();
+        for (at, character) in later.char_indices() {
+            if u8::try_from(character).is_ok_and(printable) {
+                end = at;
+                break;
+            }
             write(buffer, character);
         }
-        rest = characters.as_str();
+        rest = later.get(end..).unwrap_or_default();
     }
 }
 

@@ -1,6 +1,7 @@
 #![cfg(test)]
 
-use flux_core_screenbuffer::{Cell, Kind, Look, Marks, Paint, Underline};
+use flux_core_parser::Sink as _;
+use flux_core_screenbuffer::{Cell, Kind, Look, Marks, Paint, ScreenBuffer, Underline};
 
 const KINDS: [Kind; 4] = [Kind::Ordinary, Kind::Wide, Kind::WideSpare, Kind::EdgeSpare];
 const UNDERLINES: [Underline; 6] = [
@@ -277,4 +278,22 @@ fn a_cell_keeps_its_two_marks_apart_from_its_kind_and_look() {
         (cell.kind(), cell.look(), cell.character())
     );
     assert_eq!(both.joined_to(false).wrapping(false), cell);
+}
+
+// The parser hands a run no control, but a run is taken from any
+// caller: one with controls in it is read to its end, and they are
+// written as nothing.
+#[test]
+fn a_run_with_controls_in_it_is_read_to_its_end() {
+    let mut buffer = ScreenBuffer::new(10, 2);
+    buffer.text("a\u{7}\u{4e2d}\u{7f}b\u{1b}");
+    let row: String = buffer
+        .rows()
+        .cells(0)
+        .expect("the first row")
+        .iter()
+        .filter_map(|cell| cell.character())
+        .collect();
+    assert_eq!(row, "a\u{4e2d} b");
+    assert_eq!(buffer.cursor().column, 4);
 }

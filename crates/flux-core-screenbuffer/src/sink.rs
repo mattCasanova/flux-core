@@ -93,7 +93,7 @@ impl Sink for ScreenBuffer {
     }
 
     fn go_to(&mut self, row: u16, column: u16) {
-        moves::go_to(self, i64::from(row), usize::from(column));
+        moves::placed(self, usize::from(row), usize::from(column));
     }
 
     fn go_to_row(&mut self, row: u16) {
