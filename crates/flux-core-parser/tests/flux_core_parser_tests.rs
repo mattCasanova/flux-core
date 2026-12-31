@@ -231,7 +231,7 @@ fn a_run_said_to_be_ascii_is_and_a_run_of_text_holds_no_control() {
             let mut parser = Parser::new();
             let mut runs = Runs::default();
             for read in flux_core_judge::pieces(&bytes, cut) {
-                parser.next(read, &mut runs);
+                parser.all(read, &mut runs);
             }
         }
     }
@@ -255,8 +255,8 @@ fn every_character_comes_whole_however_it_is_cut() {
             let (before, after) = bytes.split_at(place);
             let mut parser = Parser::new();
             let mut runs = Runs::default();
-            parser.next(before, &mut runs);
-            parser.next(after, &mut runs);
+            parser.all(before, &mut runs);
+            parser.all(after, &mut runs);
             assert_eq!(runs.printed, wanted, "U+{scalar:04X} cut at {place}");
         }
     }
@@ -677,7 +677,7 @@ fn a_pointer_is_named_by_osc_22_with_one_part_after_it() {
     let mut parser = Parser::new();
     let mut pointers = Pointers::default();
     let sent = b"\x1b]22;pointer\x07\x1b]22;text\x1b\\\x1b]22;a;b\x07\x1b]22\x07\x1b]22;\xff\x07\x1b]22;\x07";
-    parser.next(sent, &mut pointers);
+    parser.all(sent, &mut pointers);
     assert_eq!(pointers.0, ["pointer", "text", ""]);
 }
 
@@ -699,7 +699,7 @@ fn a_color_with_a_part_too_long_to_shift_is_no_color() {
     let mut parser = Parser::new();
     let mut colors = Colors::default();
     let sent = b"\x1b]4;1;#00000000000000000ff00000000000000000ff00000000000000000ff\x07\x1b]4;2;#0000000000000000000000000000000000000000000000000ff\x07\x1b]4;3;#102030\x07";
-    parser.next(sent, &mut colors);
+    parser.all(sent, &mut colors);
     assert_eq!(
         colors.0,
         [(
@@ -716,8 +716,8 @@ fn a_color_with_a_part_too_long_to_shift_is_no_color() {
 const MOST_OSC_BYTES: usize = 2 * 1024 * 1024;
 
 // Where the core is not `vte`, on purpose: `vte` holds an OSC of any
-// length. One byte under the most and at it, the two agree; one past
-// it the core makes no call for the OSC, and reads on after it.
+// length. One byte under the most and at it (the `;` counted), the
+// two agree; one past it the core makes no call for the OSC, and reads on after it.
 #[test]
 fn an_osc_past_the_most_kept_makes_no_call() {
     let sent = |length: usize| {
@@ -726,7 +726,7 @@ fn an_osc_past_the_most_kept_makes_no_call() {
         bytes.extend(b"\x07after\x1b]2;next\x07");
         bytes
     };
-    for kept in [MOST_OSC_BYTES - 2, MOST_OSC_BYTES - 1] {
+    for kept in [MOST_OSC_BYTES - 3, MOST_OSC_BYTES - 2] {
         let bytes = sent(kept);
         assert_eq!(
             told(&bytes, Cut::Whole),
@@ -735,7 +735,166 @@ fn an_osc_past_the_most_kept_makes_no_call() {
         );
     }
     for cut in [Cut::Whole, Cut::Each(4096)] {
-        let over = told(&sent(MOST_OSC_BYTES), cut);
+        let over = told(&sent(MOST_OSC_BYTES - 1), cut);
         assert_eq!(over, calls(b"after\x1b]2;next\x07", Cut::Whole), "{cut:?}");
+    }
+}
+
+// The stops are held to a stand-in for Flux's own reader: the same
+// things found, just after the same byte, however the bytes are cut.
+fn stops_where_the_reader_does(bytes: &[u8], cuts: &[Cut]) {
+    let judge = flux_core_judge::stops(bytes);
+    for cut in cuts {
+        let stops = support::stopped::stopped(bytes, *cut);
+        assert_eq!(
+            stops,
+            judge,
+            "{cut:?}, {:?}",
+            String::from_utf8_lossy(bytes)
+        );
+    }
+}
+
+#[test]
+fn the_parser_stops_where_the_reader_does_at_every_cut() {
+    for seed in 0..MACHINE_SEEDS {
+        let bytes = mix(seed, PIECES);
+        stops_where_the_reader_does(&bytes, &every_cut(&bytes));
+    }
+}
+
+#[test]
+fn every_csi_and_escape_is_a_stop_or_not_as_the_reader_has_it() {
+    let both = [Cut::Whole, Cut::Each(1)];
+    for last in 0x40..=0x7E_u8 {
+        for before in ["", "?", ">", "<", "="] {
+            for after in ["", " ", "$", " $"] {
+                for numbers in NUMBERS {
+                    let sequence = format!("\x1b[{before}{numbers}{after}{}", char::from(last));
+                    stops_where_the_reader_does(
+                        format!("a{sequence}b{sequence}").as_bytes(),
+                        &both,
+                    );
+                }
+            }
+        }
+    }
+    for last in 0x30..=0x7E_u8 {
+        for intermediates in ["", "(", "#", "((", "((("] {
+            let sequence = format!("\x1b{intermediates}{}a\x1b\\b\x18", char::from(last));
+            stops_where_the_reader_does(sequence.as_bytes(), &both);
+        }
+    }
+    for mode in (0..=2100_u16).chain([9999, 65535]) {
+        let sequence =
+            format!("\x1b[?{mode}h\x1b[?{mode}l\x1b[{mode}h\x1b[?7;{mode};{mode}:3;1049l");
+        stops_where_the_reader_does(sequence.as_bytes(), &both);
+    }
+}
+
+const DRAWN: [&[u8]; 40] = [
+    b"\x1b[A",
+    b"\x1b[0m\x1b[27m\x1b[24m",
+    b"\x1b[3A",
+    b"\x1b[0A",
+    b"\x1b[2:9A",
+    b"\x1b[0m",
+    b"\x1b[0m\x1b[27m\x1b[24m\x1b[J",
+    b"\x1b[m",
+    b"\x1b[27m",
+    b"\x1b[0m\x1b[27m",
+    b"\x1b[24m",
+    b"\x1b[m\x1b[27m\x1b[24m",
+    b"\x1b[J",
+    b"\x1b[0m\x1b[27m\x1b[24m",
+    b"\x1b[0J",
+    b"\x1b[1J",
+    b"\x1b[2J",
+    b"\r",
+    b"\n",
+    b"\x1b[J",
+    b"a",
+    b"\x1b[?25l",
+    b"\x1b[4h",
+    b"\x1b]0;t\x07",
+    b"\x1b]0;t\x1b\\",
+    b"\x1bM",
+    b"\x1b[ A",
+    b"\x1b[?4m",
+    b"\x1b[0;0m",
+    b"\x1b[0:9m",
+    b"\x1b[H",
+    b"\x1b[99m",
+    b"\x07",
+    b"\x1b[1\n;2A",
+    b"\x1b[ J",
+    b"\x1b[? h",
+    b"\x1bPq\x1b\\",
+    b"\x1b[1;2;3;4;5;6;7;8;9;1;2;3;4;5;6;7;8;9;1;2;3;4;5;6;7;8;9;1;2;3;4;5;6;7m",
+    b"\xc2\x85",
+    b"\x1b[K",
+];
+const DRAWS: u64 = 20_000;
+const PIECES_A_DRAW: u64 = 14;
+
+// zsh's redraw of its prompt, and all that makes or breaks one: the
+// pieces in every order a seed gives.
+#[test]
+fn the_draw_is_found_where_the_reader_finds_it() {
+    let mut drawn = 0;
+    for seed in 0..DRAWS {
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut bytes = Vec::new();
+        for _ in 0..PIECES_A_DRAW {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let pick = usize::try_from((state >> 33_u32) % 40).unwrap_or(0);
+            bytes.extend(DRAWN.get(pick).copied().unwrap_or_default());
+        }
+        let judge = flux_core_judge::stops(&bytes);
+        let found_a_draw = |seen: &flux_core_judge::Seen| {
+            matches!(seen, flux_core_judge::Seen::ErasedBelow(Some(_)))
+        };
+        drawn += judge
+            .stops
+            .iter()
+            .flat_map(|(_, seen)| seen)
+            .filter(|seen| found_a_draw(seen))
+            .count();
+        stops_where_the_reader_does(&bytes, &[Cut::Whole, Cut::Each(1), Cut::Each(3)]);
+    }
+    assert!(
+        drawn > 100,
+        "the pieces made {drawn} draws: too few to hold anything"
+    );
+    stops_where_the_reader_does(
+        b"prompt\r\n\x1b[A\x1b[2A\x1b[0m\x1b[27m\x1b[24m\x1b[J",
+        &every_cut(b"prompt\r\n\x1b[A\x1b[2A\x1b[0m\x1b[27m\x1b[24m\x1b[J"),
+    );
+}
+
+#[test]
+fn an_osc_is_handed_on_whole_or_refused_as_the_reader_does() {
+    let both = [Cut::Whole, Cut::Each(1)];
+    for end in ENDS {
+        for body in OSCS {
+            stops_where_the_reader_does(format!("\x1b]{body}{end}\x07\x07").as_bytes(), &both);
+        }
+        for parts in 13..20_usize {
+            let body = vec!["p"; parts].join(";");
+            stops_where_the_reader_does(format!("\x1b]{body}{end}").as_bytes(), &both);
+        }
+    }
+    for length in [
+        MOST_OSC_BYTES - 3,
+        MOST_OSC_BYTES - 2,
+        MOST_OSC_BYTES - 1,
+        MOST_OSC_BYTES,
+    ] {
+        let mut bytes = b"\x1b]2;".to_vec();
+        bytes.resize(bytes.len() + length, b'x');
+        bytes.extend(b"\x07after\x1b]2;a;b\x07");
+        stops_where_the_reader_does(&bytes, &[Cut::Whole, Cut::Each(4096)]);
     }
 }

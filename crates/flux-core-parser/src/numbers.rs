@@ -57,6 +57,21 @@ impl Numbers {
         true
     }
 
+    // The first number's first value, or 0 where there is none.
+    pub(crate) fn first(&self) -> u16 {
+        self.values
+            .first()
+            .copied()
+            .filter(|_| self.held > 0)
+            .unwrap_or(0)
+    }
+
+    // The value, where the whole list is one number with no
+    // sub-number.
+    pub(crate) fn alone(&self) -> Option<u16> {
+        self.values.first().copied().filter(|_| self.held == 1)
+    }
+
     // Each number as its first value and the sub-numbers after it.
     pub fn iter(&self) -> impl Iterator<Item = &[u16]> {
         let mut rest = self.values.get(..self.held).unwrap_or_default();

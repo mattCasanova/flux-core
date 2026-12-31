@@ -80,11 +80,7 @@ fn parsed(way: &str, written: &[u8], bytes_a_read: usize) -> Option<Counted> {
         let mut parser = Parser::new();
         let mut counts = Counts::default();
         for read in reads {
-            let mut rest = read;
-            while !rest.is_empty() {
-                let step = parser.next(rest, &mut counts);
-                rest = rest.get(step.read..).unwrap_or_default();
-            }
+            parser.all(read, &mut counts);
         }
         return Some(counts.0);
     }

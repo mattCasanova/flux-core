@@ -122,3 +122,7 @@ pub(crate) const BROKEN: &[&[u8]] = &[
     b"\xc3\x0a",
     b"\xe2\x82\x0d\xac",
 ];
+// Flux's reader's own numbers, for the stand-in of it.
+pub(crate) const OSC_MOST: usize = 2 * 1024 * 1024;
+pub(crate) const OSC_PARTS_KEPT: usize = 16;
+pub(crate) const ZSH_DRAWS_AFTER: [u16; 3] = [0, 27, 24];

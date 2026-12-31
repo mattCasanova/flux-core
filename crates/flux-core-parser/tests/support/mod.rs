@@ -1,4 +1,5 @@
 pub(crate) mod finds;
+pub(crate) mod stopped;
 
 // The core's parser heard in `vte`'s words: each call it makes on a
 // sink is turned into the call `vte`'s layer makes for the same
@@ -28,8 +29,23 @@ pub(crate) fn told(bytes: &[u8], cut: Cut) -> Vec<Call> {
     let mut parser = Parser::new();
     let mut told = Told::default();
     for read in pieces(bytes, cut) {
-        let step = parser.next(read, &mut told);
-        assert_eq!(step.read, read.len(), "a read was not taken whole");
+        let mut rest = read;
+        while !rest.is_empty() {
+            let Ok(step) = parser.next(rest, &mut told) else {
+                panic!("a stop was left unapplied");
+            };
+            assert!(
+                step.stopped || step.read == rest.len(),
+                "a read ended with no stop"
+            );
+            assert_eq!(
+                step.stopped,
+                !parser.found().is_empty(),
+                "a stop with nothing found"
+            );
+            parser.apply(&mut told);
+            rest = rest.get(step.read..).unwrap_or_default();
+        }
     }
     told.calls()
 }

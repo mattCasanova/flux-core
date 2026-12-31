@@ -2,7 +2,7 @@ use crate::constants::{BELL, DELETE, ESCAPE, FIRST_PRINTABLE, MOST_INTERMEDIATES
 use crate::ground;
 use crate::kept::Kept;
 use crate::numbers::Numbers;
-use crate::osc::OscSoFar;
+use crate::osc::{Osc, OscSoFar};
 use crate::raw::{Flow, Raw};
 use crate::table;
 
@@ -70,7 +70,15 @@ impl Machine {
         }
     }
 
-    fn intermediates(&self) -> &[u8] {
+    pub(crate) const fn numbers(&self) -> &Numbers {
+        &self.numbers
+    }
+
+    pub(crate) fn osc(&self) -> Osc<'_> {
+        self.osc.whole()
+    }
+
+    pub(crate) fn intermediates(&self) -> &[u8] {
         self.intermediates
             .get(..self.intermediates_held)
             .unwrap_or_default()
@@ -123,12 +131,10 @@ impl Machine {
                 raw.control(byte);
             }
             table::OSC_BYTE => self.osc.byte(byte),
-            table::OSC_PART => self.osc.part_ends(),
+            table::OSC_PART => self.osc.between_parts(),
             table::OSC_ENDS | table::OSC_ENDS_CONTROL => {
                 self.osc.part_ends();
-                if !self.osc.is_too_long() {
-                    flow = raw.osc(&self.osc.whole(), byte == BELL);
-                }
+                flow = raw.osc(&self.osc.whole(), byte == BELL);
                 if does == table::OSC_ENDS_CONTROL {
                     raw.control(byte);
                 }

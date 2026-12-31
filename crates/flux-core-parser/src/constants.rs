@@ -20,8 +20,8 @@ pub(crate) const MOST_NUMBERS: usize = 32;
 pub(crate) const MOST_INTERMEDIATES: usize = 2;
 pub(crate) const MOST_OSC_PARTS: usize = 16;
 // The core's own (Matt, 2026-12-31): a program that begins an OSC
-// and never ends it may not grow a pane without end. Counted without
-// the `;` between parts.
+// and never ends it may not grow a pane without end. Counted with
+// the `;` between its parts, as Flux counts one it is handed.
 pub(crate) const MOST_OSC_BYTES: usize = 2 * 1024 * 1024;
 // Where the three colors with no place in the table of 256 are kept,
 // as the library numbers them.
@@ -39,3 +39,12 @@ pub(crate) const LEGACY_COLOR_MARK: &[u8] = b"#";
 pub(crate) const RGB_COLOR_MARK: &[u8] = b"rgb:";
 pub(crate) const HEX: u32 = 16;
 pub(crate) const MOST_HEX_DIGITS_A_PART: usize = 4;
+pub(crate) const LINE_FEED: u8 = 0x0A;
+pub(crate) const CARRIAGE_RETURN: u8 = 0x0D;
+// The three looks zsh turns off, in its order, before it erases
+// below to draw its prompt.
+pub(crate) const ZSH_DRAWS_AFTER: [u16; 3] = [0, 27, 24];
+pub(crate) const ALTERNATE_SCREEN_MODES: [u16; 3] = [47, 1047, 1049];
+pub(crate) const BATCH_MODE: u16 = 2026;
+// Set or reset, the screen is cleared for it and no width changes.
+pub(crate) const COLUMNS_MODE: u16 = 3;
