@@ -52,6 +52,10 @@ fn stopped_by(mut parser: Parser, bytes: &[u8], cut: Cut) -> Stops {
             let Ok(step) = parser.next(rest, &mut Nobody) else {
                 panic!("a stop was left unapplied");
             };
+            assert!(
+                step.read > 0,
+                "no byte was read: the reader would never end"
+            );
             at += step.read;
             if step.stopped {
                 stops.push((

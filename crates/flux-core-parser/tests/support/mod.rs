@@ -52,6 +52,10 @@ fn told_by(mut parser: Parser, bytes: &[u8], cut: Cut) -> Vec<Call> {
                 !parser.found().is_empty(),
                 "a stop with nothing found"
             );
+            assert!(
+                step.read > 0,
+                "no byte was read: the reader would never end"
+            );
             parser.apply(&mut told);
             rest = rest.get(step.read..).unwrap_or_default();
         }
