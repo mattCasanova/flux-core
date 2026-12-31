@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use flux_core_screen::{Kind, Look};
+use flux_core_screenbuffer::{Kind, Look};
 
 // What a screen is seen to hold, as plain values two screens can be
 // compared by. Cells alone would pass a wrong screen: much of what a

@@ -126,23 +126,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "flux-core-screen"
+name = "flux-core-screenbuffer"
 version = "0.1.0"
 dependencies = [
  "flux-core-judge",
  "flux-core-parser",
- "flux-core-screen-judge",
+ "flux-core-screenbuffer-judge",
  "unicode-width",
 ]
 
 [[package]]
-name = "flux-core-screen-judge"
+name = "flux-core-screenbuffer-judge"
 version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
  "flux-core-judge",
  "flux-core-parser",
- "flux-core-screen",
+ "flux-core-screenbuffer",
 ]
 
 [[package]]

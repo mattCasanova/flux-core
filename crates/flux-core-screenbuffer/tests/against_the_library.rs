@@ -6,7 +6,7 @@
 // what is written here.
 
 use flux_core_judge::{Cut, pieces};
-use flux_core_screen_judge::{Core, Held, Library};
+use flux_core_screenbuffer_judge::{Core, Held, Library};
 
 struct Seeded(u64);
 
@@ -247,7 +247,7 @@ fn both(columns: usize, rows: usize, bytes: &[u8], cut: Cut) -> (Held, Held) {
         core.read(piece);
     }
     assert_eq!(
-        core.screen().faults(),
+        core.buffer().faults(),
         0,
         "the core's screen lost its place"
     );
@@ -322,11 +322,11 @@ fn quick_and_plain_differ(columns: usize, rows: usize, bytes: &[u8]) -> (Vec<Str
     quick.read(bytes);
     plain.read(bytes);
     assert_eq!(
-        plain.screen().runs_written_straight(),
+        plain.buffer().runs_written_straight(),
         0,
         "the switch is shut"
     );
-    let straight = quick.screen().runs_written_straight();
+    let straight = quick.buffer().runs_written_straight();
     (quick.held().differences(&plain.held()), straight)
 }
 

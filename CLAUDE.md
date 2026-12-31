@@ -1,7 +1,8 @@
 # flux-core
 
 The terminal core for Flux (`github.com/mattCasanova/flux`): a parser
-for what a program writes to a terminal, and a screen with the lines
+for what a program writes to a terminal, and a screen buffer (the
+screen's cells held in memory) with the lines
 that have left it. It is built beside the library Flux uses today
 (`alacritty_terminal`, over `vte`) and takes its place a stage at a
 time. The goal is speed, with the screen known to be right.
@@ -14,6 +15,13 @@ time. The goal is speed, with the screen known to be right.
   bytes, and the ways a stream is cut into reads. Tests and benches
   alone name it. `scripts/bench-parser.sh` times `vte` through it,
   and the core's parser beside it as that is built.
+- `crates/flux-core-screenbuffer`: the screen buffer, the second
+  stage, being built: the cells of the screen a program writes to
+  and the rows that have left it. It draws nothing.
+- `crates/flux-core-screenbuffer-judge`: the library's screen buffer
+  (`alacritty_terminal`), fed by the core's parser, and what either
+  one is seen to hold, as plain values to compare. Tests and benches
+  alone name it. `scripts/bench-screenbuffer.sh` times the two.
 - `crates/flux-core-floor`: throwaway benches that say how fast the
   core's shape can go. Deleted when the core exists.
   `scripts/bench-floor.sh` runs them.
@@ -32,7 +40,7 @@ time. The goal is speed, with the screen known to be right.
   are read for ideas. Warp's terminal crate is AGPL: none of it is
   quoted anywhere, comments and commit messages included.
 - **Each new part is checked against the old part that does its
-  job**, fed the same bytes: the parser against `vte`, the screen
+  job**, fed the same bytes: the parser against `vte`, the screen buffer
   against the library's. `vte` and `alacritty_terminal` are named by
   tests alone and are held at the versions Flux builds.
 - **A claim of speed is a number**: instructions counted on the
@@ -84,6 +92,7 @@ scripts/check.sh --push     # the same fast gate as a commit
 scripts/drift.sh            # where a copy of Flux's checks differs
 scripts/bench-floor.sh      # the floor benches, on Flux's three floods
 scripts/bench-parser.sh     # the parser against `vte`, at six sizes of read
+scripts/bench-screenbuffer.sh  # parser and screen buffer, the core's against the library's
 ```
 
 - The hooks live in `.githooks`, turned on with

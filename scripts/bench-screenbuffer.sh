@@ -9,7 +9,7 @@
 # end with the same screen for a file, or the bench stops: a screen
 # that drops what it is told cannot win.
 #
-#   scripts/bench-screen.sh [bytes_a_read...]
+#   scripts/bench-screenbuffer.sh [bytes_a_read...]
 #
 #   FLOODS="colored long-lines"   only these files
 #   WAYS="library"                only these ways (library)
@@ -21,8 +21,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/floods.sh
 
-cargo build --release --locked -p flux-core-screen-judge --example screen_bench
-bench=target/release/examples/screen_bench
+cargo build --release --locked -p flux-core-screenbuffer-judge --example screenbuffer_bench
+bench=target/release/examples/screenbuffer_bench
 
 if [ $# -eq 0 ]; then set -- 1024 65536; fi
 ways=${WAYS:-library}
@@ -55,7 +55,7 @@ for flood in ${FLOODS:-$(ls "$floods")}; do
             read -r instructions cycles ms counted < <(least "$flood" "$way" "$bytes")
             if [ -z "$answer" ]; then answer=$counted; fi
             if [ "$counted" != "$answer" ]; then
-                echo "bench-screen: $way ended with screen $counted on $flood at reads of $bytes, and the first way $answer" >&2
+                echo "bench-screenbuffer: $way ended with screen $counted on $flood at reads of $bytes, and the first way $answer" >&2
                 exit 1
             fi
             awk -v flood="$flood" -v way="$way" -v bytes="$bytes" -v ms="$ms" \

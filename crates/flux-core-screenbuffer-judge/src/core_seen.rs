@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use alacritty_terminal::term::TermMode;
 use flux_core_parser::{Charset, CursorShape};
-use flux_core_screen::{Answer, Cell, Cursor, Modes, Rows, Screen};
+use flux_core_screenbuffer::{Answer, Cell, Cursor, Modes, Rows, ScreenBuffer};
 
 use crate::constants::{CELL_HEIGHT, CELL_WIDTH, COLOR_ANSWERED, COLORS, NONE_ASKED};
 use crate::held::{Held, SeenCell, SeenCursor, SeenRow, SeenScreen};
@@ -30,36 +30,36 @@ const MODES: [(Modes, TermMode); 17] = [
 
 // What the core's screen holds, in the same values the library's is
 // seen in.
-pub(crate) fn held(screen: &Screen, bells: u64) -> Held {
-    let rows = screen.rows();
+pub(crate) fn held(buffer: &ScreenBuffer, bells: u64) -> Held {
+    let rows = buffer.rows();
     let last_column = rows.columns() - 1;
-    let front = seen_screen(rows, screen.cursor(), screen.saved_cursor());
-    let behind = screen
+    let front = seen_screen(rows, buffer.cursor(), buffer.saved_cursor());
+    let behind = buffer
         .behind()
         .map(|side| seen_screen(side.rows(), side.cursor(), side.saved_cursor()));
-    let first = screen.behind().map_or(rows, |side| side.rows());
+    let first = buffer.behind().map_or(rows, |side| side.rows());
     Held {
         front,
         behind,
         above: above(first),
-        modes: modes(screen.modes()),
-        charset_in_use: u8::try_from(screen.charset_in_use()).unwrap_or(u8::MAX),
-        tab_stops: screen
+        modes: modes(buffer.modes()),
+        charset_in_use: u8::try_from(buffer.charset_in_use()).unwrap_or(u8::MAX),
+        tab_stops: buffer
             .tab_stops()
             .into_iter()
             .filter(|stop| *stop < last_column)
             .collect(),
-        region: seen_region(screen.region()),
-        title: screen.title().map(str::to_owned),
-        title_stack: screen.title_stack().to_vec(),
+        region: seen_region(buffer.region()),
+        title: buffer.title().map(str::to_owned),
+        title_stack: buffer.title_stack().to_vec(),
         palette: (0..COLORS)
             .filter_map(|index| {
-                let color = screen.color(index)?;
+                let color = buffer.color(index)?;
                 Some((index, [color.red, color.green, color.blue]))
             })
             .collect(),
-        cursor_style: cursor_style(screen),
-        answered: screen
+        cursor_style: cursor_style(buffer),
+        answered: buffer
             .answers()
             .iter()
             .map(|answer| answered(answer, rows))
@@ -79,8 +79,8 @@ fn modes(modes: Modes) -> String {
 // The library is told a style no program can ask for is its own, so
 // that "none asked" can be seen: where the core has nothing asked,
 // that style's half stands in.
-fn cursor_style(screen: &Screen) -> Option<(String, bool)> {
-    let asked = screen.cursor_asked();
+fn cursor_style(buffer: &ScreenBuffer) -> Option<(String, bool)> {
+    let asked = buffer.cursor_asked();
     let shape = match asked.shape {
         None => format!("{:?}", NONE_ASKED.shape),
         Some(CursorShape::Block) => "Block".to_owned(),

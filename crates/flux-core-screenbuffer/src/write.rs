@@ -1,46 +1,46 @@
 use crate::cell::{Cell, Kind};
 use crate::controls::line_feed;
 use crate::modes::Modes;
-use crate::screen::Screen;
+use crate::screenbuffer::ScreenBuffer;
 use crate::width::{Width, width};
 
 // A character written the plain way, one at a time. It alone knows a
 // wrap, a wide character and the set a character is drawn from; any
 // quicker way of writing is held to it.
-pub(crate) fn write(screen: &mut Screen, character: char) {
+pub(crate) fn write(buffer: &mut ScreenBuffer, character: char) {
     let wide = match width(character) {
         Width::None => return,
-        Width::Nought => return join(screen),
+        Width::Nought => return join(buffer),
         Width::One => false,
         Width::Two => true,
     };
-    if screen.cursor.wrap_owed {
-        wrap(screen);
+    if buffer.cursor.wrap_owed {
+        wrap(buffer);
     }
-    if screen.modes.has(Modes::INSERT) {
-        room_made(screen, if wide { 2 } else { 1 });
+    if buffer.modes.has(Modes::INSERT) {
+        room_made(buffer, if wide { 2 } else { 1 });
     }
     if wide {
-        if screen.cursor.column + 1 >= screen.rows.columns() {
-            if !screen.modes.has(Modes::WRAP) {
-                screen.cursor.wrap_owed = true;
+        if buffer.cursor.column + 1 >= buffer.rows.columns() {
+            if !buffer.modes.has(Modes::WRAP) {
+                buffer.cursor.wrap_owed = true;
                 return;
             }
             // It does not fit: the last column is left marked,
             // and the character goes to the next row.
-            store(screen, ' ', Kind::EdgeSpare);
-            wrap(screen);
+            store(buffer, ' ', Kind::EdgeSpare);
+            wrap(buffer);
         }
-        store(screen, character, Kind::Wide);
-        screen.cursor.column += 1;
-        store(screen, ' ', Kind::WideSpare);
+        store(buffer, character, Kind::Wide);
+        buffer.cursor.column += 1;
+        store(buffer, ' ', Kind::WideSpare);
     } else {
-        store(screen, character, Kind::Ordinary);
+        store(buffer, character, Kind::Ordinary);
     }
-    if screen.cursor.column < screen.last_column() {
-        screen.cursor.column += 1;
+    if buffer.cursor.column < buffer.last_column() {
+        buffer.cursor.column += 1;
     } else {
-        screen.cursor.wrap_owed = true;
+        buffer.cursor.wrap_owed = true;
     }
 }
 
@@ -50,18 +50,18 @@ pub(crate) fn write(screen: &mut Screen, character: char) {
 // library does it, by swaps: the cells pushed off the row's end come
 // round to the cursor, where the character is then written over
 // them, and what they were decides what that write undoes.
-fn room_made(screen: &mut Screen, width: usize) {
+fn room_made(buffer: &mut ScreenBuffer, width: usize) {
     let (row, column, columns) = (
-        screen.cursor.row,
-        screen.cursor.column,
-        screen.rows.columns(),
+        buffer.cursor.row,
+        buffer.cursor.column,
+        buffer.rows.columns(),
     );
-    let reworked = screen.rows.rework(row, |cells| {
+    let reworked = buffer.rows.rework(row, |cells| {
         for at in (column..columns - width).rev() {
             cells.swap(at + width, at);
         }
     });
-    screen.done(reworked);
+    buffer.done(reworked);
 }
 
 // A mark of no width joins the character before the cursor: the one
@@ -69,97 +69,97 @@ fn room_made(screen: &mut Screen, width: usize) {
 // where it would land on the spare. The mark is not kept (the
 // library keeps it on the cell and Flux drops it when a row is
 // read), but the cell is marked as joined to.
-fn join(screen: &mut Screen) {
-    let row = screen.cursor.row;
-    let mut column = screen.cursor.column;
-    if !screen.cursor.wrap_owed {
+fn join(buffer: &mut ScreenBuffer) {
+    let row = buffer.cursor.row;
+    let mut column = buffer.cursor.column;
+    if !buffer.cursor.wrap_owed {
         column = column.saturating_sub(1);
     }
-    if screen.rows.cell(row, column).map(Cell::kind) == Some(Kind::WideSpare) {
+    if buffer.rows.cell(row, column).map(Cell::kind) == Some(Kind::WideSpare) {
         column = column.saturating_sub(1);
     }
-    if let Some(cell) = screen.rows.cell(row, column) {
-        let stored = screen.rows.put(row, column, cell.joined_to(true));
-        screen.done(stored);
+    if let Some(cell) = buffer.rows.cell(row, column) {
+        let stored = buffer.rows.put(row, column, cell.joined_to(true));
+        buffer.done(stored);
     }
 }
 
-pub(crate) fn wrap(screen: &mut Screen) {
-    if !screen.modes.has(Modes::WRAP) {
+pub(crate) fn wrap(buffer: &mut ScreenBuffer) {
+    if !buffer.modes.has(Modes::WRAP) {
         return;
     }
     // The cell under the cursor is marked, as the library marks it.
     // That is the row's last cell, but for a cursor moved by a tab
     // stop with a wrap still owed: its mark is then seen by nothing
     // until a shift carries it to the last column.
-    let under = screen.under_the_cursor();
-    let marked = screen.rows.put(
-        screen.cursor.row,
-        screen.cursor.column,
+    let under = buffer.under_the_cursor();
+    let marked = buffer.rows.put(
+        buffer.cursor.row,
+        buffer.cursor.column,
         under.wrapping(true),
     );
-    screen.done(marked);
-    if screen.cursor.row + 1 >= screen.region.end {
-        line_feed(screen);
+    buffer.done(marked);
+    if buffer.cursor.row + 1 >= buffer.region.end {
+        line_feed(buffer);
     } else {
-        screen.cursor.row += 1;
+        buffer.cursor.row += 1;
     }
-    screen.cursor.column = 0;
-    screen.cursor.wrap_owed = false;
+    buffer.cursor.column = 0;
+    buffer.cursor.wrap_owed = false;
 }
 
 // One cell stored at the cursor, in the pen's look. A wide
 // character it lands on, or on the spare half of, is undone
 // first.
-fn store(screen: &mut Screen, character: char, kind: Kind) {
-    let (row, column) = (screen.cursor.row, screen.cursor.column);
-    let under = screen.under_the_cursor();
+fn store(buffer: &mut ScreenBuffer, character: char, kind: Kind) {
+    let (row, column) = (buffer.cursor.row, buffer.cursor.column);
+    let under = buffer.under_the_cursor();
     if matches!(under.kind(), Kind::Wide | Kind::WideSpare) {
-        undo_the_wide_one(screen, under.kind());
+        undo_the_wide_one(buffer, under.kind());
     }
-    let cell = screen
+    let cell = buffer
         .cursor
         .pen
-        .lettered(screen.drawn(character))
+        .lettered(buffer.drawn(character))
         .of_kind(kind);
-    let stored = screen.rows.put(row, column, cell);
-    screen.done(stored);
+    let stored = buffer.rows.put(row, column, cell);
+    buffer.done(stored);
 }
 
-fn undo_the_wide_one(screen: &mut Screen, under: Kind) {
-    let (row, column) = (screen.cursor.row, screen.cursor.column);
-    if under == Kind::Wide && column < screen.last_column() {
-        if let Some(spare) = screen.rows.cell(row, column + 1)
+fn undo_the_wide_one(buffer: &mut ScreenBuffer, under: Kind) {
+    let (row, column) = (buffer.cursor.row, buffer.cursor.column);
+    if under == Kind::Wide && column < buffer.last_column() {
+        if let Some(spare) = buffer.rows.cell(row, column + 1)
             && spare.kind() == Kind::WideSpare
         {
-            let stored = screen
+            let stored = buffer
                 .rows
                 .put(row, column + 1, spare.of_kind(Kind::Ordinary));
-            screen.done(stored);
+            buffer.done(stored);
         }
     } else if let Some(before) = column.checked_sub(1)
-        && let Some(first) = screen.rows.cell(row, before)
+        && let Some(first) = buffer.rows.cell(row, before)
     {
         let kind = match first.kind() {
             Kind::Wide => Kind::Ordinary,
             other => other,
         };
-        let stored = screen.rows.put(
+        let stored = buffer.rows.put(
             row,
             before,
             first.lettered(' ').of_kind(kind).joined_to(false),
         );
-        screen.done(stored);
+        buffer.done(stored);
     } else {
         // A spare half in the first column has no first half.
     }
     if column <= 1
-        && let Some(edge) = screen.rows.edge_before(row)
+        && let Some(edge) = buffer.rows.edge_before(row)
         && edge.kind() == Kind::EdgeSpare
     {
-        let stored = screen
+        let stored = buffer
             .rows
             .put_edge_before(row, edge.of_kind(Kind::Ordinary));
-        screen.done(stored);
+        buffer.done(stored);
     }
 }

@@ -6,8 +6,8 @@
 // holds which no cell shows is in fact seen.
 
 use flux_core_judge::{Cut, mix, pieces};
-use flux_core_screen::{Kind, Paint};
-use flux_core_screen_judge::{Held, Library};
+use flux_core_screenbuffer::{Kind, Paint};
+use flux_core_screenbuffer_judge::{Held, Library};
 
 fn held(columns: usize, rows: usize, bytes: &[u8], cut: Cut) -> Held {
     let mut library = Library::new(columns, rows);

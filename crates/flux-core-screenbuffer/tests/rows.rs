@@ -7,7 +7,7 @@
 
 use std::ops::Range;
 
-use flux_core_screen::{Cell, Kind, Look, NoSuchPlace, Paint, Rows};
+use flux_core_screenbuffer::{Cell, Kind, Look, NoSuchPlace, Paint, Rows};
 
 struct Seeded(u64);
 

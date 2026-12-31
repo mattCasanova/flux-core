@@ -1,6 +1,6 @@
 [package]
-name = "flux-core-screen"
-description = "The screen a program writes to, in small cells, and the rows that have left it"
+name = "flux-core-screenbuffer-judge"
+description = "The screen buffer Flux uses today, fed by the core's parser, and what one is seen to hold. For the core's tests and benches alone"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,12 +8,12 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+alacritty_terminal = { workspace = true }
 flux-core-parser = { path = "../flux-core-parser" }
+flux-core-screenbuffer = { path = "../flux-core-screenbuffer" }
 
 [dev-dependencies]
 flux-core-judge = { path = "../flux-core-judge" }
-flux-core-screen-judge = { path = "../flux-core-screen-judge" }
-unicode-width = { workspace = true }
 
 [lints]
 workspace = true

@@ -12,11 +12,11 @@ use crate::modes::Modes;
 use crate::moves;
 use crate::pen::changed;
 use crate::run;
-use crate::screen::{CursorAsked, Screen, slot_number};
+use crate::screenbuffer::{CursorAsked, ScreenBuffer, slot_number};
 use crate::switches;
 use crate::write::write;
 
-impl Sink for Screen {
+impl Sink for ScreenBuffer {
     fn character(&mut self, character: char) {
         write(self, character);
     }

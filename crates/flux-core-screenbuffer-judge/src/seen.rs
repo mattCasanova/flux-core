@@ -3,7 +3,7 @@ use alacritty_terminal::grid::{Cursor, Dimensions};
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::vte::ansi::{CharsetIndex, Color, NamedColor, StandardCharset};
-use flux_core_screen::{Kind, Look, Marks, Paint, Underline};
+use flux_core_screenbuffer::{Kind, Look, Marks, Paint, Underline};
 
 use crate::constants::{BACKGROUND, FOREGROUND};
 use crate::held::{SeenCell, SeenCursor, SeenRow, SeenScreen};

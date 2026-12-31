@@ -4,7 +4,7 @@
 // every character there is. The table is made from that crate, by
 // the second test here, and this one holds it there.
 
-use flux_core_screen::{Width, width};
+use flux_core_screenbuffer::{Width, width};
 use unicode_width::UnicodeWidthChar as _;
 
 fn theirs(character: char) -> Width {
@@ -29,7 +29,7 @@ fn every_character_is_as_wide_as_the_library_has_it() {
 }
 
 // Run by hand to make the table again when the crate's version
-// moves: `cargo test -p flux-core-screen --test widths -- --ignored
+// moves: `cargo test -p flux-core-screenbuffer --test widths -- --ignored
 // --nocapture`, and its output is `src/width_table.rs`.
 #[test]
 #[ignore = "makes the table; run by hand"]

@@ -2,7 +2,7 @@
 
 The terminal core for [Flux](https://github.com/mattCasanova/flux), a
 GPU terminal with command blocks: a parser for what a program writes
-to a terminal, and a screen with the lines that have left it.
+to a terminal, and a screen buffer with the lines that have left it.
 
 It is being written. Nothing here is ready to use.
 

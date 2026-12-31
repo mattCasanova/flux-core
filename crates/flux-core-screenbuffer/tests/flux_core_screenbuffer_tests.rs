@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use flux_core_screen::{Cell, Kind, Look, Marks, Paint, Underline};
+use flux_core_screenbuffer::{Cell, Kind, Look, Marks, Paint, Underline};
 
 const KINDS: [Kind; 4] = [Kind::Ordinary, Kind::Wide, Kind::WideSpare, Kind::EdgeSpare];
 const UNDERLINES: [Underline; 6] = [

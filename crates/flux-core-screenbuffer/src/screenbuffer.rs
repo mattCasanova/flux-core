@@ -44,11 +44,13 @@ pub struct CursorAsked {
     pub blinks: Option<bool>,
 }
 
-// The screen a program writes to. It answers the parser's calls, and
-// does for each what the library's screen does for it: the tests
-// hold the two to each other, cell for cell.
+// The screen buffer: the cells of the screen a program writes to,
+// held in memory, with the rows that have left its top. It draws
+// nothing. It answers the parser's calls, and does for each what
+// the library's does for it: the tests hold the two to each other,
+// cell for cell.
 #[derive(Clone, Debug)]
-pub struct Screen {
+pub struct ScreenBuffer {
     pub(crate) rows: Rows,
     pub(crate) cursor: Cursor,
     // The cursor as a program last asked for it to be kept.
@@ -80,7 +82,7 @@ pub struct Screen {
     faults: u64,
 }
 
-impl Screen {
+impl ScreenBuffer {
     #[must_use]
     pub fn new(columns: usize, rows: usize) -> Self {
         let rows = Rows::new(columns.max(FEWEST_COLUMNS), rows);

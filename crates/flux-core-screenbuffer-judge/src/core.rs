@@ -1,5 +1,5 @@
 use flux_core_parser::Parser;
-use flux_core_screen::Screen;
+use flux_core_screenbuffer::ScreenBuffer;
 
 use crate::constants::ROWS_KEPT;
 use crate::core_seen::held;
@@ -10,7 +10,7 @@ use crate::library::sum_of;
 // the library's.
 #[derive(Clone, Debug)]
 pub struct Core {
-    screen: Screen,
+    buffer: ScreenBuffer,
     parser: Parser,
 }
 
@@ -18,7 +18,7 @@ impl Core {
     #[must_use]
     pub fn new(columns: usize, rows: usize) -> Self {
         Self {
-            screen: Screen::new(columns, rows),
+            buffer: ScreenBuffer::new(columns, rows),
             parser: Parser::new(),
         }
     }
@@ -27,35 +27,35 @@ impl Core {
     #[must_use]
     pub fn plain_only(columns: usize, rows: usize) -> Self {
         Self {
-            screen: Screen::plain_only(columns, rows),
+            buffer: ScreenBuffer::plain_only(columns, rows),
             parser: Parser::new(),
         }
     }
 
     pub fn read(&mut self, bytes: &[u8]) {
-        self.parser.all(bytes, &mut self.screen);
+        self.parser.all(bytes, &mut self.buffer);
         // The core's screen drops no row of its own accord: its
         // caller keeps the count down, here to what the library is
         // set to keep.
-        let over = self.screen.rows().waiting().saturating_sub(ROWS_KEPT);
-        self.screen.let_go(over);
+        let over = self.buffer.rows().waiting().saturating_sub(ROWS_KEPT);
+        self.buffer.let_go(over);
     }
 
     #[must_use]
-    pub const fn screen(&self) -> &Screen {
-        &self.screen
+    pub const fn buffer(&self) -> &ScreenBuffer {
+        &self.buffer
     }
 
     // The same number the library's screen gives for the same
     // characters and cursor.
     #[must_use]
     pub fn sum(&self) -> u64 {
-        let rows = self.screen.rows();
+        let rows = self.buffer.rows();
         let characters = (0..rows.on_screen())
             .filter_map(|row| rows.cells(row))
             .flatten()
             .map(|cell| cell.character().unwrap_or(' '));
-        let cursor = self.screen.cursor();
+        let cursor = self.buffer.cursor();
         sum_of(
             characters,
             cursor.column,
@@ -67,6 +67,6 @@ impl Core {
     // seen in.
     #[must_use]
     pub fn held(&self) -> Held {
-        held(&self.screen, self.parser.rang())
+        held(&self.buffer, self.parser.rang())
     }
 }

@@ -3,7 +3,7 @@ use flux_core_parser::Charset;
 use crate::cell::{Cell, Kind};
 use crate::constants::{FIRST_PRINTABLE, LAST_PRINTABLE};
 use crate::modes::Modes;
-use crate::screen::Screen;
+use crate::screenbuffer::ScreenBuffer;
 use crate::write::write;
 
 // A run of printable ASCII. As much of it as can be is written
@@ -11,17 +11,17 @@ use crate::write::write;
 // character at a time, and the plain way is the judge of the
 // straight one: a test holds a screen with the straight way shut to
 // one with it open.
-pub(crate) fn ascii(screen: &mut Screen, run: &[u8]) {
+pub(crate) fn ascii(buffer: &mut ScreenBuffer, run: &[u8]) {
     let mut rest = run;
     while let Some((&first, after)) = rest.split_first() {
-        let straight = straight(screen, rest);
+        let straight = straight(buffer, rest);
         if straight == 0 {
-            write(screen, char::from(first));
+            write(buffer, char::from(first));
             rest = after;
             continue;
         }
-        screen.cursor.column += straight;
-        screen.straight += 1;
+        buffer.cursor.column += straight;
+        buffer.straight += 1;
         rest = rest.get(straight..).unwrap_or_default();
     }
 }
@@ -33,21 +33,21 @@ pub(crate) fn ascii(screen: &mut Screen, run: &[u8]) {
 // never leaves a wrap owed and never touches a row's wrap. It is not
 // taken with a wrap owed, under the line-drawing set, or while a
 // program is inserting.
-fn straight(screen: &mut Screen, run: &[u8]) -> usize {
-    if !screen.quick
-        || screen.cursor.wrap_owed
-        || screen.modes.has(Modes::INSERT)
-        || screen.cursor.charsets.get(screen.in_use) != Some(&Charset::Ascii)
+fn straight(buffer: &mut ScreenBuffer, run: &[u8]) -> usize {
+    if !buffer.quick
+        || buffer.cursor.wrap_owed
+        || buffer.modes.has(Modes::INSERT)
+        || buffer.cursor.charsets.get(buffer.in_use) != Some(&Charset::Ascii)
     {
         return 0;
     }
-    let (row, column) = (screen.cursor.row, screen.cursor.column);
-    let most = screen.last_column().saturating_sub(column).min(run.len());
+    let (row, column) = (buffer.cursor.row, buffer.cursor.column);
+    let most = buffer.last_column().saturating_sub(column).min(run.len());
     if most == 0 {
         return 0;
     }
-    let pen = screen.cursor.pen;
-    let written = screen
+    let pen = buffer.cursor.pen;
+    let written = buffer
         .rows
         .write_within(row, column..column + most, |cells| {
             let fits = fits(cells, column);
@@ -59,7 +59,7 @@ fn straight(screen: &mut Screen, run: &[u8]) -> usize {
     match written {
         Ok(written) => written,
         Err(fault) => {
-            screen.done(Err(fault));
+            buffer.done(Err(fault));
             0
         }
     }
@@ -67,7 +67,7 @@ fn straight(screen: &mut Screen, run: &[u8]) -> usize {
 
 // A run that may hold characters past ASCII: its stretches of ASCII
 // are written as runs, and the others the plain way.
-pub(crate) fn text(screen: &mut Screen, run: &str) {
+pub(crate) fn text(buffer: &mut ScreenBuffer, run: &str) {
     let mut rest = run;
     while !rest.is_empty() {
         let plain = rest
@@ -75,10 +75,10 @@ pub(crate) fn text(screen: &mut Screen, run: &str) {
             .position(|byte| !printable(byte))
             .unwrap_or(rest.len());
         let (now, later) = rest.split_at_checked(plain).unwrap_or((rest, ""));
-        ascii(screen, now.as_bytes());
+        ascii(buffer, now.as_bytes());
         let mut characters = later.chars();
         if let Some(character) = characters.next() {
-            write(screen, character);
+            write(buffer, character);
         }
         rest = characters.as_str();
     }

@@ -4,9 +4,9 @@
 // built. Every way must end with the same screen for the same file:
 // the sum printed says so. It reads a clock, so it is an example and
 // no test. The instructions it ran are counted from outside
-// (`scripts/bench-screen.sh`), less those of a run that does nothing.
+// (`scripts/bench-screenbuffer.sh`), less those of a run that does nothing.
 //
-//   cargo run -p flux-core-screen-judge --release --example screen_bench -- FILE WAY [BYTES_A_READ]
+//   cargo run -p flux-core-screenbuffer-judge --release --example screenbuffer_bench -- FILE WAY [BYTES_A_READ]
 
 use std::env;
 use std::fs;
@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use flux_core_judge::as_a_pty_gives;
-use flux_core_screen_judge::{COLUMNS, Core, Library, ROWS};
+use flux_core_screenbuffer_judge::{COLUMNS, Core, Library, ROWS};
 
 // The most a read of a PTY gives on a Mac.
 const BYTES_A_READ: usize = 1024;
@@ -88,7 +88,7 @@ fn say(line: &str) {
 )]
 fn usage(wrong: &str) -> ExitCode {
     eprintln!(
-        "screen_bench: {wrong}\nscreen_bench FILE WAY [BYTES_A_READ], where WAY is library, core or nothing"
+        "screenbuffer_bench: {wrong}\nscreenbuffer_bench FILE WAY [BYTES_A_READ], where WAY is library, core or nothing"
     );
     ExitCode::FAILURE
 }

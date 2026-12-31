@@ -5,7 +5,7 @@ use crate::constants::{
     SECOND_IDENTITY_ASKED, STATUS_ASKED,
 };
 use crate::modes::Modes;
-use crate::screen::Screen;
+use crate::screenbuffer::ScreenBuffer;
 
 // What a program asked that is owed an answer. The screen writes to
 // nobody: its caller takes these and writes each back to the program.
@@ -25,24 +25,24 @@ pub enum Answer {
     SizeInPixels,
 }
 
-fn say(screen: &mut Screen, bytes: String) {
-    screen.answers.push(Answer::Bytes(bytes));
+fn say(buffer: &mut ScreenBuffer, bytes: String) {
+    buffer.answers.push(Answer::Bytes(bytes));
 }
 
-pub(crate) fn identify(screen: &mut Screen, intermediate: Option<char>) {
+pub(crate) fn identify(buffer: &mut ScreenBuffer, intermediate: Option<char>) {
     match intermediate {
-        None => say(screen, IDENTITY.to_owned()),
-        Some(SECOND_IDENTITY_ASKED) => say(screen, SECOND_IDENTITY.to_owned()),
+        None => say(buffer, IDENTITY.to_owned()),
+        Some(SECOND_IDENTITY_ASKED) => say(buffer, SECOND_IDENTITY.to_owned()),
         Some(_) => {}
     }
 }
 
-pub(crate) fn device_status(screen: &mut Screen, asked: u16) {
+pub(crate) fn device_status(buffer: &mut ScreenBuffer, asked: u16) {
     match asked {
-        STATUS_ASKED => say(screen, ALL_IS_WELL.to_owned()),
+        STATUS_ASKED => say(buffer, ALL_IS_WELL.to_owned()),
         PLACE_ASKED => {
-            let (row, column) = (screen.cursor.row + 1, screen.cursor.column + 1);
-            say(screen, format!("\x1b[{row};{column}R"));
+            let (row, column) = (buffer.cursor.row + 1, buffer.cursor.column + 1);
+            say(buffer, format!("\x1b[{row};{column}R"));
         }
         _ => {}
     }
@@ -52,24 +52,24 @@ const fn state(on: bool) -> u8 {
     if on { MODE_SET } else { MODE_RESET }
 }
 
-pub(crate) fn mode(screen: &mut Screen, mode: Mode) {
+pub(crate) fn mode(buffer: &mut ScreenBuffer, mode: Mode) {
     let state = match mode {
-        Mode::Insert => state(screen.modes.has(Modes::INSERT)),
-        Mode::LineFeedNewLine => state(screen.modes.has(Modes::LINE_FEED_NEW_LINE)),
+        Mode::Insert => state(buffer.modes.has(Modes::INSERT)),
+        Mode::LineFeedNewLine => state(buffer.modes.has(Modes::LINE_FEED_NEW_LINE)),
         Mode::Unknown(_) => MODE_UNKNOWN,
     };
-    say(screen, format!("\x1b[{};{state}$y", mode.number()));
+    say(buffer, format!("\x1b[{};{state}$y", mode.number()));
 }
 
-pub(crate) fn private_mode(screen: &mut Screen, mode: PrivateMode) {
+pub(crate) fn private_mode(buffer: &mut ScreenBuffer, mode: PrivateMode) {
     let state = match mode {
         PrivateMode::ColumnMode | PrivateMode::Unknown(_) => MODE_UNKNOWN,
         PrivateMode::SyncUpdate => MODE_RESET,
         // No program asked: the cursor is taken not to blink.
-        PrivateMode::BlinkingCursor => state(screen.cursor_asked.blinks.unwrap_or(false)),
-        kept => state(bit(kept).is_some_and(|bit| screen.modes.has(bit))),
+        PrivateMode::BlinkingCursor => state(buffer.cursor_asked.blinks.unwrap_or(false)),
+        kept => state(bit(kept).is_some_and(|bit| buffer.modes.has(bit))),
     };
-    say(screen, format!("\x1b[?{};{state}$y", mode.number()));
+    say(buffer, format!("\x1b[?{};{state}$y", mode.number()));
 }
 
 // The bit a private mode is kept as, where it is kept as one.
@@ -96,7 +96,7 @@ pub(crate) const fn bit(mode: PrivateMode) -> Option<Modes> {
     })
 }
 
-pub(crate) fn size_in_cells(screen: &mut Screen) {
-    let (rows, columns) = (screen.rows.on_screen(), screen.rows.columns());
-    say(screen, format!("\x1b[8;{rows};{columns}t"));
+pub(crate) fn size_in_cells(buffer: &mut ScreenBuffer) {
+    let (rows, columns) = (buffer.rows.on_screen(), buffer.rows.columns());
+    say(buffer, format!("\x1b[8;{rows};{columns}t"));
 }
