@@ -22,6 +22,15 @@ impl Core {
         }
     }
 
+    // The same, with every character written the plain way.
+    #[must_use]
+    pub fn plain_only(columns: usize, rows: usize) -> Self {
+        Self {
+            screen: Screen::plain_only(columns, rows),
+            parser: Parser::new(),
+        }
+    }
+
     pub fn read(&mut self, bytes: &[u8]) {
         self.parser.all(bytes, &mut self.screen);
         // The core's screen drops no row of its own accord: its

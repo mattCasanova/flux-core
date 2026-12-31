@@ -20,6 +20,11 @@ pub struct Screen {
     pub(crate) tabs: Vec<bool>,
     pub(crate) region: Range<usize>,
     pub(crate) wraps_lines: bool,
+    // Off, every character is written the plain way: for the tests
+    // that hold the straight way of writing a run to the plain one.
+    pub(crate) quick: bool,
+    // How many runs were written straight.
+    pub(crate) straight: u64,
     // How many times the screen found itself somewhere it cannot be:
     // a row or column it does not have. It carries on, and a test
     // holds this at nought.
@@ -38,9 +43,26 @@ impl Screen {
                 .collect(),
             region: 0..rows.on_screen(),
             wraps_lines: true,
+            quick: true,
+            straight: 0,
             faults: 0,
             rows,
         }
+    }
+
+    // A screen that writes every character the plain way.
+    #[must_use]
+    pub fn plain_only(columns: usize, rows: usize) -> Self {
+        Self {
+            quick: false,
+            ..Self::new(columns, rows)
+        }
+    }
+
+    // How many runs were written straight into cells.
+    #[must_use]
+    pub const fn runs_written_straight(&self) -> u64 {
+        self.straight
     }
 
     #[must_use]

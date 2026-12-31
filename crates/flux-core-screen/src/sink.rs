@@ -2,12 +2,21 @@ use flux_core_parser::{Charset, CharsetSlot, Look as Change, Sink};
 
 use crate::controls::{backspace, carriage_return, line_feed, reverse_line_feed, tab};
 use crate::pen::changed;
+use crate::run;
 use crate::screen::{Screen, slot_number};
 use crate::write::write;
 
 impl Sink for Screen {
     fn character(&mut self, character: char) {
         write(self, character);
+    }
+
+    fn ascii(&mut self, run: &[u8]) {
+        run::ascii(self, run);
+    }
+
+    fn text(&mut self, run: &str) {
+        run::text(self, run);
     }
 
     fn backspace(&mut self) {

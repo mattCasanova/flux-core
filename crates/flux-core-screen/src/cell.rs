@@ -98,6 +98,16 @@ impl Cell {
         }
     }
 
+    // The same cell, holding a character of ASCII: a run of them is
+    // written by this alone.
+    #[must_use]
+    pub const fn lettered_ascii(self, byte: u8) -> Self {
+        Self {
+            first: (self.first & !low_bits(CHARACTER_BITS)) | wide_byte(byte),
+            second: self.second,
+        }
+    }
+
     // The same cell, holding another character.
     #[must_use]
     pub fn lettered(self, character: char) -> Self {

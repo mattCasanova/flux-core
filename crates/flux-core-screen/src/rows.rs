@@ -211,6 +211,34 @@ impl Rows {
         Ok(())
     }
 
+    // A run of ASCII, each byte a cell like `pen` but for its
+    // character, from a column on.
+    //
+    // # Errors
+    //
+    // `NoSuchPlace` where the screen has no such row, or the run
+    // ends past its width.
+    pub fn write_run(
+        &mut self,
+        row: usize,
+        column: usize,
+        run: &[u8],
+        pen: Cell,
+    ) -> Result<(), NoSuchPlace> {
+        let slot = self.slot_of(row).ok_or(NoSuchPlace)?;
+        let end = column + run.len();
+        let cells = self
+            .cells_of_mut(slot)
+            .and_then(|cells| cells.get_mut(column..end))
+            .ok_or(NoSuchPlace)?;
+        for (cell, byte) in cells.iter_mut().zip(run) {
+            *cell = pen.lettered_ascii(*byte);
+        }
+        let head = self.heads.get_mut(slot).ok_or(NoSuchPlace)?;
+        head.written = head.written.max(end);
+        Ok(())
+    }
+
     // The cells from `at` to the row's end move `by` columns to the
     // right, those pushed past the end are lost, and the gap takes
     // `gap`.
@@ -339,11 +367,17 @@ impl Rows {
         let by = by.min(rows.len());
         let waiting = self.waiting();
         for _ in 0..by {
-            let left = self.order.remove(waiting + rows.start).ok_or(NoSuchPlace)?;
-            if keep {
-                self.order.insert(waiting, left);
-            } else {
-                self.free.push(left);
+            // The screen's first row, kept, is already where the
+            // newest row that waits belongs: the screen begins one
+            // row later, and nothing moves. This is every line feed
+            // at the foot of a whole screen.
+            if !(keep && rows.start == 0) {
+                let left = self.order.remove(waiting + rows.start).ok_or(NoSuchPlace)?;
+                if keep {
+                    self.order.insert(waiting, left);
+                } else {
+                    self.free.push(left);
+                }
             }
             let new = self.fresh(blank);
             // A row kept is one more above the screen.

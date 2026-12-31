@@ -172,3 +172,36 @@ fn many_rows_go_up_as_the_library_s_do() {
     assert_eq!(core.above.len(), library.above.len());
     assert!(core == library, "{:#?}", core.differences(&library));
 }
+
+// The straight way of writing a run against the plain way, which is
+// its judge: a screen with the straight way shut must hold the same.
+#[test]
+fn a_run_written_straight_leaves_what_the_plain_way_leaves() {
+    let sizes = [(7, 4), (2, 3), (20, 6), (80, 24), (3, 1), (10, 2), (5, 5)];
+    let mut straight = 0;
+    for seed in 0..3_000_u64 {
+        let (columns, rows) = sizes[usize::try_from(seed).expect("small") % sizes.len()];
+        let bytes = written(seed.wrapping_add(50_000), 40);
+        let mut quick = Core::new(columns, rows);
+        let mut plain = Core::plain_only(columns, rows);
+        quick.read(&bytes);
+        plain.read(&bytes);
+        assert_eq!(
+            plain.screen().runs_written_straight(),
+            0,
+            "the switch is shut"
+        );
+        straight += quick.screen().runs_written_straight();
+        let (quick, plain) = (quick.held(), plain.held());
+        assert!(
+            quick == plain,
+            "seed {seed}, {columns} by {rows}: {}\n{:#?}",
+            shown(&bytes),
+            quick.differences(&plain)
+        );
+    }
+    assert!(
+        straight > 10_000,
+        "only {straight} runs were written straight"
+    );
+}

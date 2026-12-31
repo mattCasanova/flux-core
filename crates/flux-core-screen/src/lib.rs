@@ -6,6 +6,7 @@ mod look;
 mod paint;
 mod pen;
 mod rows;
+mod run;
 mod screen;
 mod sink;
 mod width;
