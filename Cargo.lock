@@ -22,7 +22,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "flux-core-floor"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "memchr",
  "vte",
@@ -30,14 +30,14 @@ dependencies = [
 
 [[package]]
 name = "flux-core-judge"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "vte",
 ]
 
 [[package]]
 name = "flux-core-parser"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "flux-core-judge",
  "vte",
