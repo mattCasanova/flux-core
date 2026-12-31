@@ -208,7 +208,9 @@ impl ScreenBuffer {
     // By how many cells the rows that wait have passed a cap at any
     // time since the caller last let rows go: nought for a caller
     // that kept to it. Rows a program itself had let go since then
-    // are counted: they waited.
+    // are counted: they waited. Rows taken from the top are let go,
+    // and so the count starts again there; and at a new size, where
+    // the rows that wait are laid out again and are other rows.
     #[must_use]
     pub const fn passed(&self, cap: usize) -> usize {
         let first = self.first_screen();

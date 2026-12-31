@@ -6,6 +6,7 @@
 // much a cap was passed. A caller that reads by those never passes
 // it, at any moment of a read; one that does not is told.
 
+use flux_core_parser::Pushes;
 use flux_core_screenbuffer_judge::Core;
 
 struct Seeded(u64);
@@ -122,18 +123,15 @@ fn the_other_screen_sends_nothing_up() {
     let mut core = Core::new(20, 5);
     core.read(b"\x1b[?1049h");
     let buffer = core.buffer();
-    assert_eq!(buffer.may_push(flux_core_parser::Pushes::Screen), 0);
-    assert_eq!(buffer.may_push(flux_core_parser::Pushes::Rows(9)), 0);
+    assert_eq!(buffer.may_push(Pushes::Screen), 0);
+    assert_eq!(buffer.may_push(Pushes::Rows(9)), 0);
     core.read(b"\x1b[?1049l");
     let first = core.buffer();
-    assert_eq!(first.may_push(flux_core_parser::Pushes::Screen), 5);
-    assert_eq!(first.may_push(flux_core_parser::Pushes::Rows(9)), 5);
-    assert_eq!(first.may_push(flux_core_parser::Pushes::Rows(2)), 2);
+    assert_eq!(first.may_push(Pushes::Screen), 5);
+    assert_eq!(first.may_push(Pushes::Rows(9)), 5);
+    assert_eq!(first.may_push(Pushes::Rows(2)), 2);
     // A wide character takes two cells: ten to a row of twenty.
-    assert_eq!(
-        first.may_push(flux_core_parser::Pushes::Characters(100)),
-        11
-    );
+    assert_eq!(first.may_push(Pushes::Characters(100)), 11);
 }
 
 // A stop can ask for more rows than a small cap has room for at all.
@@ -147,4 +145,37 @@ fn a_stop_that_asks_for_more_than_the_cap_holds_is_told() {
     let passed = core.read_under(cap, b"x\x1b[2000b");
     assert_eq!(core.buffer().rows().waiting(), 2_001 / columns + 1 - rows);
     assert_eq!(passed, (2_001 / columns + 1 - rows - 10) * columns);
+}
+
+// The count a caller makes room by is held to what the stop then
+// sends up: at the narrowest screens, at odd widths, for a wide
+// character and a narrow one, from every column a cursor can stand
+// on and with a wrap owed.
+#[test]
+fn a_character_written_again_sends_up_no_more_rows_than_it_is_said_to() {
+    let mut seeded = Seeded(0x2545_F491_4F6C_DD1D);
+    let mut most_sent = 0_usize;
+    for _ in 0_u16..4_000 {
+        let columns = [2_usize, 3, 4, 5, 7, 20][seeded.next(6)];
+        let rows = [1_usize, 2, 5][seeded.next(3)];
+        let character = ["x", "\u{4e2d}"][seeded.next(2)];
+        let before = "y".repeat(seeded.next(columns * 2));
+        let times = u16::try_from(seeded.next(90) + 1).expect("fits");
+        let mut core = Core::new(columns, rows);
+        core.read(format!("{before}{character}").as_bytes());
+        let said = core.buffer().may_push(Pushes::Characters(times));
+        let waited = core.buffer().rows().waiting();
+        core.read(format!("\x1b[{times}b").as_bytes());
+        let sent = core.buffer().rows().waiting() - waited;
+        assert!(
+            sent <= said,
+            "{columns} by {rows}, {character:?} after {} cells, {times} times: {sent} rows sent, {said} said",
+            before.len()
+        );
+        most_sent = most_sent.max(sent);
+    }
+    assert!(
+        most_sent >= 90,
+        "the test sent up {most_sent} rows at the most"
+    );
 }
