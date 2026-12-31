@@ -1,5 +1,5 @@
 use crate::constants::{
-    BROKEN, COLORS, CONTROLS, ESCAPES, FINALS, KINDS, LONG_LINE, MARKS_AFTER, MARKS_BEFORE,
+    BROKEN, COLORS, CONTROLS, ESCAPE, ESCAPES, FINALS, KINDS, LONG_LINE, MARKS_AFTER, MARKS_BEFORE,
     MOST_NOISE, MOST_NUMBERS, MOST_PLAIN, NUMBERS, NUMBERS_PAST_THE_MOST, OSC_ENDS, OSCS,
     PRINTABLE, SEED_SPREAD, SEPARATORS, STRINGS, WORDS, WORDS_A_LINE,
 };
@@ -108,6 +108,17 @@ fn csi(seeded: &mut Seeded, bytes: &mut Vec<u8>) {
 #[must_use]
 pub fn within_ascii(bytes: &[u8]) -> Vec<u8> {
     bytes.iter().copied().filter(u8::is_ascii).collect()
+}
+
+// The same stream with every ESC left out: text and controls alone,
+// with what were sequences left as the text they are without one.
+#[must_use]
+pub fn without_escapes(bytes: &[u8]) -> Vec<u8> {
+    bytes
+        .iter()
+        .copied()
+        .filter(|byte| *byte != ESCAPE)
+        .collect()
 }
 
 // A file holds what a program wrote, and a terminal is fed what a PTY

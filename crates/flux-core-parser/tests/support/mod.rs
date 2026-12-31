@@ -3,11 +3,11 @@
 // thing, on the same keeper `vte` itself is heard by. Two lists made
 // this way can be compared with nothing left out.
 
-use flux_core_judge::{Call, Heard, Written};
+use flux_core_judge::{Call, Cut, Heard, Written, pieces};
 use flux_core_parser::{
     Charset, CharsetSlot, Color, CursorShape, CursorStyle, KeyboardApply, KeyboardModes, LineErase,
-    Link, Look, Mode, ModifyOtherKeys, Named, PrivateMode, Rgb, ScreenErase, Sink, TabClear,
-    TextPath, TextUpdate,
+    Link, Look, Mode, ModifyOtherKeys, Named, Parser, PrivateMode, Rgb, ScreenErase, Sink,
+    TabClear, TextPath, TextUpdate,
 };
 use vte::ansi::{self, Handler};
 
@@ -18,6 +18,18 @@ impl Told {
     pub(crate) fn calls(self) -> Vec<Call> {
         self.0.0.calls
     }
+}
+
+// What the core's parser tells a sink for these bytes, cut this way,
+// in `vte`'s words.
+pub(crate) fn told(bytes: &[u8], cut: Cut) -> Vec<Call> {
+    let mut parser = Parser::new();
+    let mut told = Told::default();
+    for read in pieces(bytes, cut) {
+        let step = parser.next(read, &mut told);
+        assert_eq!(step.read, read.len(), "a read was not taken whole");
+    }
+    told.calls()
 }
 
 fn named(named: Named) -> ansi::NamedColor {

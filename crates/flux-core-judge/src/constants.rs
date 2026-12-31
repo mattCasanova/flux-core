@@ -2,6 +2,7 @@
 // and broken, that a seed picks from. Each list holds what has caught
 // a parser out, here or in `vte`.
 
+pub(crate) const ESCAPE: u8 = 0x1B;
 pub(crate) const SEED_SPREAD: u64 = 0x9E37_79B9_7F4A_7C15;
 // How many kinds of piece `mix` picks among, and the most bytes of
 // plain text or of noise one piece holds.

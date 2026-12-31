@@ -8,5 +8,7 @@ mod old;
 pub use call::{Call, Counted, Written};
 pub use cut::{Cut, pieces};
 pub use heard::{CALLS, Heard};
-pub use made::{as_a_pty_gives, colored, long_lines, mix, short_lines, within_ascii};
+pub use made::{
+    as_a_pty_gives, colored, long_lines, mix, short_lines, within_ascii, without_escapes,
+};
 pub use old::{NeverHolds, Old, calls, counted};
