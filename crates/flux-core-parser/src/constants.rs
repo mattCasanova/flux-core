@@ -19,6 +19,10 @@ pub(crate) const BELL: u8 = 0x07;
 pub(crate) const MOST_NUMBERS: usize = 32;
 pub(crate) const MOST_INTERMEDIATES: usize = 2;
 pub(crate) const MOST_OSC_PARTS: usize = 16;
+// The core's own (Matt, 2026-12-31): a program that begins an OSC
+// and never ends it may not grow a pane without end. Counted without
+// the `;` between parts.
+pub(crate) const MOST_OSC_BYTES: usize = 2 * 1024 * 1024;
 // Where the three colors with no place in the table of 256 are kept,
 // as the library numbers them.
 pub(crate) const COLORS_IN_THE_TABLE: u16 = 256;

@@ -712,3 +712,30 @@ fn a_color_with_a_part_too_long_to_shift_is_no_color() {
         )]
     );
 }
+
+const MOST_OSC_BYTES: usize = 2 * 1024 * 1024;
+
+// Where the core is not `vte`, on purpose: `vte` holds an OSC of any
+// length. One byte under the most and at it, the two agree; one past
+// it the core makes no call for the OSC, and reads on after it.
+#[test]
+fn an_osc_past_the_most_kept_makes_no_call() {
+    let sent = |length: usize| {
+        let mut bytes = b"\x1b]2;".to_vec();
+        bytes.resize(bytes.len() + length, b'x');
+        bytes.extend(b"\x07after\x1b]2;next\x07");
+        bytes
+    };
+    for kept in [MOST_OSC_BYTES - 2, MOST_OSC_BYTES - 1] {
+        let bytes = sent(kept);
+        assert_eq!(
+            told(&bytes, Cut::Whole),
+            calls(&bytes, Cut::Whole),
+            "{kept} bytes"
+        );
+    }
+    for cut in [Cut::Whole, Cut::Each(4096)] {
+        let over = told(&sent(MOST_OSC_BYTES), cut);
+        assert_eq!(over, calls(b"after\x1b]2;next\x07", Cut::Whole), "{cut:?}");
+    }
+}

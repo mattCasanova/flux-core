@@ -126,7 +126,9 @@ impl Machine {
             table::OSC_PART => self.osc.part_ends(),
             table::OSC_ENDS | table::OSC_ENDS_CONTROL => {
                 self.osc.part_ends();
-                flow = raw.osc(&self.osc.whole(), byte == BELL);
+                if !self.osc.is_too_long() {
+                    flow = raw.osc(&self.osc.whole(), byte == BELL);
+                }
                 if does == table::OSC_ENDS_CONTROL {
                     raw.control(byte);
                 }

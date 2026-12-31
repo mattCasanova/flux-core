@@ -1,4 +1,4 @@
-use crate::constants::MOST_OSC_PARTS;
+use crate::constants::{MOST_OSC_BYTES, MOST_OSC_PARTS};
 
 // An OSC as the program wrote it: its bytes with the `;` between its
 // parts and every C0 control left out, and where each part lies.
@@ -36,16 +36,24 @@ pub(crate) struct OscSoFar {
     bytes: Vec<u8>,
     parts: [(usize, usize); MOST_OSC_PARTS],
     held: usize,
+    // It grew past the most kept: it is read to its end and makes no
+    // call. `vte` has no most, and holds whatever a program writes.
+    too_long: bool,
 }
 
 impl OscSoFar {
     pub(crate) fn clear(&mut self) {
         self.bytes.clear();
         self.held = 0;
+        self.too_long = false;
     }
 
     pub(crate) fn byte(&mut self, byte: u8) {
-        self.bytes.push(byte);
+        if self.bytes.len() < MOST_OSC_BYTES {
+            self.bytes.push(byte);
+        } else {
+            self.too_long = true;
+        }
     }
 
     pub(crate) fn part_ends(&mut self) {
@@ -61,6 +69,10 @@ impl OscSoFar {
             *part = (from, self.bytes.len());
             self.held += 1;
         }
+    }
+
+    pub(crate) const fn is_too_long(&self) -> bool {
+        self.too_long
     }
 
     pub(crate) fn whole(&self) -> Osc<'_> {
