@@ -1,7 +1,7 @@
 use crate::constants::{
     BACKGROUND_SHIFT, CHARACTER_BITS, FOREGROUND_SHIFT, JOINED_SHIFT, KIND_BITS, KIND_SHIFT,
-    MARKS_BITS, MARKS_SHIFT, PAINT_BITS, UNDERLINE_BITS, UNDERLINE_COLOR_SHIFT, UNDERLINE_SHIFT,
-    WRAPS_SHIFT,
+    MARKS_BITS, MARKS_SHIFT, PAINT_BITS, SHOWS_ON_A_SPACE, SPACE, TAB, UNDERLINE_BITS,
+    UNDERLINE_COLOR_SHIFT, UNDERLINE_SHIFT, WRAPS_SHIFT,
 };
 use crate::look::{Look, Marks, Underline};
 use crate::paint::{Paint, low_bits};
@@ -199,6 +199,29 @@ impl Cell {
             first: 0,
             second: self.second & (low_bits(PAINT_BITS) << BACKGROUND_SHIFT),
         }
+    }
+
+    // Whether it shows nothing: a space, or a tab's cell, in the
+    // default background, with no mark that shows on a space and no
+    // underline. A space's foreground, and that it is bold, show
+    // nothing. The room at a row's end is cells like these.
+    #[must_use]
+    pub const fn is_blank(self) -> bool {
+        let character = self.first & low_bits(CHARACTER_BITS);
+        let shows = (wide_byte(SHOWS_ON_A_SPACE) << MARKS_SHIFT)
+            | (low_bits(UNDERLINE_BITS) << UNDERLINE_SHIFT);
+        (character == 0 || character == SPACE || character == TAB)
+            && self.first & shows == 0
+            && self.second & (low_bits(PAINT_BITS) << BACKGROUND_SHIFT) == 0
+    }
+
+    // Whether two cells look alike, whatever they hold.
+    #[must_use]
+    pub const fn looks_like(self, other: Self) -> bool {
+        let looks = (low_bits(PAINT_BITS) << FOREGROUND_SHIFT)
+            | (low_bits(MARKS_BITS) << MARKS_SHIFT)
+            | (low_bits(UNDERLINE_BITS) << UNDERLINE_SHIFT);
+        (self.first ^ other.first) & looks == 0 && self.second == other.second
     }
 
     // The same cell, of another kind.

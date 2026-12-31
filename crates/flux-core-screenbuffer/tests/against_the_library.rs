@@ -7,8 +7,8 @@
 
 use flux_core_judge::{Cut, pieces};
 use flux_core_parser::Parser;
-use flux_core_screenbuffer::{Cell, Changed, ScreenBuffer};
-use flux_core_screenbuffer_judge::{Core, Held, Library};
+use flux_core_screenbuffer::{Cell, Changed, Line, ScreenBuffer};
+use flux_core_screenbuffer_judge::{Core, Held, Library, SeenLine, lines_of};
 
 struct Seeded(u64);
 
@@ -529,5 +529,68 @@ fn a_write_marks_the_cells_it_wrote_and_no_others() {
     ] {
         parser.all(moves_rows, &mut buffer);
         assert_eq!(buffer.take_changed(), Changed::All, "{}", shown(moves_rows));
+    }
+}
+
+fn core_s_lines(core: &Core) -> Vec<SeenLine> {
+    let rows = core.buffer().rows();
+    let waiting = (0..rows.waiting()).filter_map(|nth| rows.waiting_cells(nth));
+    let front = (0..rows.on_screen()).filter_map(|row| rows.cells(row));
+    let mut lines: Vec<Line> = Vec::new();
+    for row in waiting.chain(front) {
+        if lines.last().is_none_or(Line::has_ended) {
+            lines.push(Line::new());
+        }
+        lines.last_mut().expect("just made").take(row);
+    }
+    lines
+        .into_iter()
+        .map(|line| SeenLine {
+            cells: line.cells(),
+            ended: line.has_ended(),
+            runs: line
+                .runs()
+                .iter()
+                .map(|run| (run.characters, run.look, run.takes))
+                .collect(),
+            text: line.text().to_owned(),
+        })
+        .collect()
+}
+
+// A line made late, from the core's cells in runs, against the line
+// Flux makes today from the library's rows, a cell at a time: every
+// row above the screen and on it.
+#[test]
+fn a_line_made_late_is_the_line_flux_makes_today() {
+    for seed in 0..seeds() {
+        let (columns, rows) = SIZES[usize::try_from(seed).expect("small") % SIZES.len()];
+        let pieces = written(seed.wrapping_add(900_000), 40);
+        let lines_differ = |bytes: &[u8]| {
+            let mut core = Core::new(columns, rows);
+            let mut library = Library::new(columns, rows);
+            core.read(bytes);
+            library.read(bytes);
+            if core.buffer().behind().is_some() {
+                // The other screen is in front: its rows are no lines.
+                return None;
+            }
+            let held = library.held();
+            let theirs: Vec<_> = held.above.iter().chain(&held.front.rows).cloned().collect();
+            let (ours, theirs) = (core_s_lines(&core), lines_of(&theirs));
+            let at = ours
+                .iter()
+                .zip(&theirs)
+                .position(|(our, their)| our != their)?;
+            Some(format!(
+                "line {at}: {:#?}\nagainst {:#?}",
+                ours.get(at),
+                theirs.get(at)
+            ))
+        };
+        if let Some(found) = lines_differ(&joined(&pieces)) {
+            let least = fewest(pieces, |bytes| lines_differ(bytes).is_some());
+            panic!("seed {seed}, {columns} by {rows}: {least}\n{found}");
+        }
     }
 }

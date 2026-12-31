@@ -43,6 +43,14 @@ pub(crate) const INVERSE: u8 = 1 << 3;
 pub(crate) const HIDDEN: u8 = 1 << 4;
 pub(crate) const STRUCK: u8 = 1 << 5;
 pub(crate) const EVERY_MARK: u8 = (1 << MARKS_BITS) - 1;
+// The marks that show on a cell with no character to draw.
+pub(crate) const SHOWS_ON_A_SPACE: u8 = INVERSE | STRUCK;
+
+// The two characters a cell with nothing to draw may hold.
+pub(crate) const SPACE: u64 = 0x20;
+pub(crate) const TAB: u64 = 0x09;
+pub(crate) const TAB_WRITTEN: char = '\t';
+pub(crate) const BLANK_WRITTEN: char = ' ';
 
 // Rows are cut from blocks of about this many bytes each, and a block
 // holds at least one row. Sized in bytes and not in rows, so that a
