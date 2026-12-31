@@ -1,0 +1,19 @@
+[package]
+name = "flux-core-screen-judge"
+description = "The screen Flux uses today, fed by the core's parser, and what a screen is seen to hold. For the core's tests and benches alone"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+alacritty_terminal = { workspace = true }
+flux-core-parser = { path = "../flux-core-parser" }
+flux-core-screen = { path = "../flux-core-screen" }
+
+[dev-dependencies]
+flux-core-judge = { path = "../flux-core-judge" }
+
+[lints]
+workspace = true

@@ -16,6 +16,10 @@ memchr = "2.8"
 # The parser the core is checked against, at the version Flux builds.
 # Named by tests and benches alone (Matt's yes, 2026-12-30).
 vte = { version = "=0.15.0", features = ["ansi"] }
+# The screen the core's is checked against, at the version and with
+# the features Flux builds. Named by tests and benches alone (Matt's
+# yes, 2026-12-30).
+alacritty_terminal = { version = "=0.26.0", default-features = false }
 
 [profile.release]
 overflow-checks = true
