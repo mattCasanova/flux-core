@@ -34,3 +34,8 @@ pub(crate) const INVERSE: u8 = 1 << 3;
 pub(crate) const HIDDEN: u8 = 1 << 4;
 pub(crate) const STRUCK: u8 = 1 << 5;
 pub(crate) const EVERY_MARK: u8 = (1 << MARKS_BITS) - 1;
+
+// Rows are cut from blocks of about this many bytes each, and a block
+// holds at least one row. Sized in bytes and not in rows, so that a
+// very wide screen takes no more at a line feed than a narrow one.
+pub(crate) const BLOCK_BYTES: usize = 1024 * 1024;
