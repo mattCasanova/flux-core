@@ -6,8 +6,9 @@ use crate::answers::bit;
 use crate::cursor::Cursor;
 use crate::erase::rows_blanked;
 use crate::modes::Modes;
+use crate::moves::tab_stops_at_first;
 use crate::moves::{go_to, set_region};
-use crate::screenbuffer::{CursorAsked, ScreenBuffer, tab_stops_at_first};
+use crate::screenbuffer::{CursorAsked, ScreenBuffer};
 
 pub(crate) const fn mode(buffer: &mut ScreenBuffer, mode: Mode, on: bool) {
     let bit = match mode {

@@ -1,13 +1,14 @@
 use std::ops::Range;
 
-use flux_core_parser::{Charset, CharsetSlot, CursorShape, Pushes, Rgb};
+use flux_core_parser::{Charset, CursorShape, Pushes, Rgb};
 
 use crate::answers::Answer;
 use crate::callers;
 use crate::cell::Cell;
-use crate::constants::{COLORS, DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, TAB_EVERY, WIDEST};
+use crate::constants::{COLORS, DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, WIDEST};
 use crate::cursor::Cursor;
 use crate::modes::Modes;
+use crate::moves::tab_stops_at_first;
 use crate::resize;
 use crate::rows::{Changed, NoSuchPlace, Rows};
 
@@ -335,6 +336,13 @@ impl ScreenBuffer {
         std::mem::take(&mut self.answers)
     }
 
+    // How many rows there is room made for, on both screens and
+    // above them: what the buffer holds of memory, in rows.
+    #[must_use]
+    pub const fn rows_made(&self) -> usize {
+        self.rows.slots.made() + self.behind.rows.slots.made()
+    }
+
     #[must_use]
     pub const fn faults(&self) -> u64 {
         self.faults
@@ -374,20 +382,5 @@ impl ScreenBuffer {
             .and_then(|nth| DRAWN.get(nth))
             .copied()
             .unwrap_or(character)
-    }
-}
-
-pub(crate) fn tab_stops_at_first(columns: usize) -> Vec<bool> {
-    (0..columns)
-        .map(|column| column.is_multiple_of(TAB_EVERY))
-        .collect()
-}
-
-pub(crate) const fn slot_number(slot: CharsetSlot) -> usize {
-    match slot {
-        CharsetSlot::G0 => 0,
-        CharsetSlot::G1 => 1,
-        CharsetSlot::G2 => 2,
-        CharsetSlot::G3 => 3,
     }
 }

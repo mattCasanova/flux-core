@@ -12,7 +12,7 @@ use crate::modes::Modes;
 use crate::moves;
 use crate::pen::changed;
 use crate::run;
-use crate::screenbuffer::{CursorAsked, ScreenBuffer, slot_number};
+use crate::screenbuffer::{CursorAsked, ScreenBuffer};
 use crate::switches;
 use crate::write::write;
 
@@ -283,5 +283,14 @@ impl Sink for ScreenBuffer {
         if let Some(kept) = self.colors.get_mut(usize::from(index)) {
             *kept = None;
         }
+    }
+}
+
+pub(crate) const fn slot_number(slot: CharsetSlot) -> usize {
+    match slot {
+        CharsetSlot::G0 => 0,
+        CharsetSlot::G1 => 1,
+        CharsetSlot::G2 => 2,
+        CharsetSlot::G3 => 3,
     }
 }

@@ -192,6 +192,11 @@ impl Slots {
         self.stored(slot, 0..self.columns)
     }
 
+    // How many rows there is room made for, in use or free.
+    pub(crate) const fn made(&self) -> usize {
+        self.heads.len()
+    }
+
     // An empty slot: one given back before, or one of a new block.
     // The two steps of emptying in this order: the cells before
     // `written` are zeroed, and then `written` is nothing.

@@ -1,3 +1,4 @@
+use crate::constants::TAB_EVERY;
 use crate::modes::Modes;
 use crate::screenbuffer::ScreenBuffer;
 
@@ -86,4 +87,10 @@ pub(crate) fn set_region(buffer: &mut ScreenBuffer, top: u16, bottom: Option<u16
     }
     buffer.region = top.saturating_sub(1).min(rows)..bottom.min(rows);
     go_to(buffer, 0, 0);
+}
+
+pub(crate) fn tab_stops_at_first(columns: usize) -> Vec<bool> {
+    (0..columns)
+        .map(|column| column.is_multiple_of(TAB_EVERY))
+        .collect()
 }
