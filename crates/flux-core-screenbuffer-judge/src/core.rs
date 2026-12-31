@@ -2,7 +2,7 @@ use flux_core_parser::{Found, Parser};
 use flux_core_screenbuffer::ScreenBuffer;
 
 use crate::constants::ROWS_KEPT;
-use crate::core_seen::{held, seen_row};
+use crate::core_seen::{answered, held, seen_row};
 use crate::held::{Held, SeenRow};
 use crate::library::sum_of;
 
@@ -12,6 +12,9 @@ use crate::library::sum_of;
 pub struct Core {
     buffer: ScreenBuffer,
     parser: Parser,
+    // What was answered before a new size, said at the size it was
+    // asked at.
+    answered: Vec<String>,
 }
 
 impl Core {
@@ -20,6 +23,7 @@ impl Core {
         Self {
             buffer: ScreenBuffer::new(columns, rows),
             parser: Parser::new(),
+            answered: Vec::new(),
         }
     }
 
@@ -29,6 +33,7 @@ impl Core {
         Self {
             buffer: ScreenBuffer::plain_only(columns, rows),
             parser: Parser::new(),
+            answered: Vec::new(),
         }
     }
 
@@ -94,6 +99,15 @@ impl Core {
         }
     }
 
+    pub fn resize(&mut self, columns: usize, rows: usize) {
+        let asked = self.buffer.take_answers();
+        let said = asked
+            .iter()
+            .map(|answer| answered(answer, self.buffer.rows()));
+        self.answered.extend(said);
+        self.buffer.resize(columns, rows);
+    }
+
     // The caller's own edits are made through this.
     pub const fn buffer_mut(&mut self) -> &mut ScreenBuffer {
         &mut self.buffer
@@ -135,6 +149,8 @@ impl Core {
     // seen in.
     #[must_use]
     pub fn held(&self) -> Held {
-        held(&self.buffer, self.parser.rang())
+        let mut held = held(&self.buffer, self.parser.rang());
+        held.answered.splice(0..0, self.answered.iter().cloned());
+        held
     }
 }

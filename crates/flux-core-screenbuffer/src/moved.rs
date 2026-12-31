@@ -1,7 +1,9 @@
+use std::collections::VecDeque;
 use std::ops::Range;
 
 use crate::cell::Cell;
 use crate::rows::{NoSuchPlace, Rows};
+use crate::slots::Slots;
 
 // The ways rows change places. No cell moves for any of them: a row
 // is a number in a list, and the numbers move.
@@ -113,4 +115,55 @@ pub(crate) fn taken_from_the_top<Each: FnMut(&[Cell])>(
     }
     rows.all_changed = true;
     Ok(going)
+}
+
+// The screen's last rows go for good, and it is so many shorter.
+pub(crate) fn cut_at_the_foot(rows: &mut Rows, by: usize) {
+    let by = by.min(rows.on_screen.saturating_sub(1));
+    let kept = rows.order.len().saturating_sub(by);
+    rows.slots.give_back(rows.order.drain(kept..));
+    rows.on_screen -= by;
+    rows.all_changed = true;
+}
+
+// Every row, those that wait and the screen's, oldest first.
+pub(crate) fn every_row(rows: &Rows) -> Vec<Vec<Cell>> {
+    rows.order
+        .iter()
+        .filter_map(|slot| rows.slots.cells(*slot))
+        .map(<[Cell]>::to_vec)
+        .collect()
+}
+
+// Rows of another width, from cells laid out for it: the last
+// `on_screen` of them are the screen.
+pub(crate) fn relaid(
+    columns: usize,
+    on_screen: usize,
+    cells: &[Vec<Cell>],
+) -> Result<Rows, NoSuchPlace> {
+    let mut slots = Slots::new(columns);
+    let mut order = VecDeque::with_capacity(cells.len());
+    for row in cells {
+        let slot = slots.take();
+        let written = row
+            .iter()
+            .rposition(|cell| !cell.is_empty())
+            .map_or(0, |last| last + 1);
+        slots.write_within(slot, 0..columns, |into| {
+            for (to, from) in into.iter_mut().zip(row) {
+                *to = *from;
+            }
+            written
+        })?;
+        order.push_back(slot);
+    }
+    let most_waiting = order.len().saturating_sub(on_screen);
+    Ok(Rows {
+        slots,
+        on_screen,
+        order,
+        most_waiting,
+        all_changed: true,
+    })
 }

@@ -8,6 +8,7 @@ use crate::cell::Cell;
 use crate::constants::{COLORS, DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, TAB_EVERY, WIDEST};
 use crate::cursor::Cursor;
 use crate::modes::Modes;
+use crate::resize;
 use crate::rows::{Changed, NoSuchPlace, Rows};
 
 // One of the two screens a program can write to, less what the two
@@ -229,6 +230,11 @@ impl ScreenBuffer {
                 usize::from(count) / (self.rows.columns() / WIDEST).max(1) + 1
             }
         }
+    }
+
+    // The screen is another size (`resize.rs`).
+    pub fn resize(&mut self, columns: usize, rows: usize) {
+        resize::resize(self, columns, rows);
     }
 
     // What a caller does to the screen in front with no byte read

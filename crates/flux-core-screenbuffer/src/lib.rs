@@ -13,6 +13,8 @@ mod moved;
 mod moves;
 mod paint;
 mod pen;
+mod reflow;
+mod resize;
 mod rows;
 mod run;
 mod screenbuffer;

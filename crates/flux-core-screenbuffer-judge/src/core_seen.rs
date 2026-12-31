@@ -93,7 +93,7 @@ fn cursor_style(buffer: &ScreenBuffer) -> Option<(String, bool)> {
 }
 
 // An answer as the library's listener writes it down.
-fn answered(answer: &Answer, rows: &Rows) -> String {
+pub(crate) fn answered(answer: &Answer, rows: &Rows) -> String {
     match answer {
         Answer::Bytes(bytes) => bytes.clone(),
         Answer::Color {

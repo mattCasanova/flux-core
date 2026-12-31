@@ -5,6 +5,8 @@
 // differences. Each step of the screen's plan adds what it builds to
 // what is written here.
 
+use std::fmt::Write as _;
+
 use flux_core_judge::{Cut, pieces};
 use flux_core_parser::Parser;
 use flux_core_screenbuffer::{Cell, Changed, Line, ScreenBuffer};
@@ -763,4 +765,237 @@ fn what_a_caller_does_is_marked_changed() {
         let found = unmarked_change(&before, &on_screen(buffer), &changed);
         assert_eq!(found, None, "seed {seed}");
     }
+}
+
+// A new size among the pieces of a stream, written as a character no
+// piece holds and two more that say the size: so the fewest pieces
+// that still fail are found with the sizes among them.
+const NEW_SIZE: char = '\u{f8ff}';
+const SIZE_FROM: u8 = b'@';
+
+fn new_size(columns: usize, rows: usize) -> String {
+    let said = |count: usize| char::from(SIZE_FROM + u8::try_from(count).expect("a small size"));
+    format!("\x1b[45m{NEW_SIZE}{}{}\x1b[49m", said(columns), said(rows))
+}
+
+enum Part<'a> {
+    Written(&'a [u8]),
+    Size(usize, usize),
+}
+
+fn parts(mut bytes: &[u8]) -> Vec<Part<'_>> {
+    let mut mark = [0; 4];
+    let mark = NEW_SIZE.encode_utf8(&mut mark).as_bytes();
+    let mut found = Vec::new();
+    while let Some(at) = bytes.windows(mark.len()).position(|here| here == mark) {
+        found.push(Part::Written(&bytes[..at]));
+        let said = &bytes[at + mark.len()..];
+        let size = |nth: usize| usize::from(said.get(nth).map_or(2, |byte| byte - SIZE_FROM));
+        found.push(Part::Size(size(0), size(1)));
+        bytes = said.get(2..).unwrap_or_default();
+    }
+    found.push(Part::Written(bytes));
+    found
+}
+
+// The library forgets, once a row is made wider, that the row was
+// blanked in a color: its next blanking of that row leaves the color
+// (it resets a row as far as it was written, and all of it only
+// where the last cell is in another color than the pen's). The core
+// blanks the row. So here no cell is given a background, and the pen
+// has one at each new size alone, where a new row might take it.
+fn sets_a_background(piece: &str) -> bool {
+    let Some(asked) = piece
+        .strip_prefix("\x1b[")
+        .and_then(|rest| rest.strip_suffix('m'))
+    else {
+        return false;
+    };
+    asked
+        .split([';', ':'])
+        .filter_map(|number| number.parse::<u16>().ok())
+        .any(|number| matches!(number, 40..=49 | 100..=107))
+}
+
+fn written_and_resized(seed: u64) -> Vec<String> {
+    let mut seeded = Seeded(seed.wrapping_mul(0x2545_F491_4F6C_DD1D) | 1);
+    let mut pieces = written(seed.wrapping_add(3_100_000), 40);
+    pieces.retain(|piece| !sets_a_background(piece));
+    for _ in 0..=seeded.next(5) {
+        let size = match seeded.next(8) {
+            0 => new_size(2 + seeded.next(3), 1 + seeded.next(3)),
+            1 => new_size(40 + seeded.next(50), 1 + seeded.next(30)),
+            _ => new_size(2 + seeded.next(24), 1 + seeded.next(9)),
+        };
+        let at = seeded.next(pieces.len() + 1);
+        pieces.insert(at, size);
+    }
+    pieces
+}
+
+fn both_resized(columns: usize, rows: usize, bytes: &[u8]) -> Vec<String> {
+    let mut library = Library::new(columns, rows);
+    let mut core = Core::new(columns, rows);
+    for part in parts(bytes) {
+        match part {
+            Part::Written(written) => {
+                library.read(written);
+                core.read(written);
+            }
+            Part::Size(wide, tall) => {
+                library.resize(wide, tall);
+                core.resize(wide, tall);
+            }
+        }
+    }
+    assert_eq!(
+        core.buffer().faults(),
+        0,
+        "the core's screen lost its place"
+    );
+    core.held()
+        .differences(&library.held().less_what_the_core_leaves_out())
+}
+
+// New sizes among what is written, against the library given the
+// same: every row on the screen and above it, where each cursor is
+// left, the region and the tab stops.
+#[test]
+fn a_screen_resized_holds_what_the_library_s_holds() {
+    for seed in 0..seeds() {
+        let (columns, rows) = SIZES[usize::try_from(seed).expect("small") % SIZES.len()];
+        let pieces = written_and_resized(seed);
+        let found = both_resized(columns, rows, &joined(&pieces));
+        if found.is_empty() {
+            continue;
+        }
+        let least = fewest(pieces, |bytes| {
+            !both_resized(columns, rows, bytes).is_empty()
+        });
+        panic!(
+            "seed {seed}, {columns} by {rows}: {}\n{found:#?}",
+            sizes_shown(&least)
+        );
+    }
+}
+
+// A stream with its new sizes written as sizes.
+fn sizes_shown(stream: &str) -> String {
+    let mut shown = String::new();
+    let mut parts = stream.split(NEW_SIZE);
+    shown.push_str(parts.next().unwrap_or_default());
+    for part in parts {
+        let mut said = part
+            .chars()
+            .map(|one| u32::from(one).saturating_sub(u32::from(SIZE_FROM)));
+        let (wide, tall) = (said.next().unwrap_or(0), said.next().unwrap_or(0));
+        write!(shown, "[{wide} by {tall}]").expect("a string takes any text");
+        shown.extend(part.chars().skip(2));
+    }
+    shown
+}
+
+fn texts(core: &Core) -> Vec<String> {
+    let mut lines: Vec<String> = core_s_lines(core)
+        .into_iter()
+        .map(|line| line.text.trim_end().to_owned())
+        .collect();
+    while lines.last().is_some_and(String::is_empty) {
+        lines.pop();
+    }
+    lines
+}
+
+// A screen taken through other sizes and back holds the lines of one
+// never resized: no size loses a line or breaks one in two. The
+// room at a line's end is not held to this, nor empty lines at the
+// foot.
+//
+// This is of plain text that runs on and line ends, with the cursor
+// left after the last of it, as a shell leaves one. It does not hold
+// of any stream, and the core does as the library does: the library
+// cuts what is past the new width on a row under the cursor's, cuts
+// rows at the foot to hold the cursor, and through a width of two
+// or three columns has broken a line of wide characters in two.
+#[test]
+fn a_screen_resized_and_back_holds_the_lines_of_one_never_resized() {
+    let mut held = 0_u64;
+    for seed in 0..seeds() / 2 {
+        let (columns, rows) = SIZES[usize::try_from(seed).expect("small") % SIZES.len()];
+        let mut seeded = Seeded(seed.wrapping_mul(0x2545_F491_4F6C_DD1D) | 1);
+        let bytes: Vec<u8> = (0_u8..30)
+            .map(|_| match seeded.next(5) {
+                0 => "\r\n",
+                _ => seeded.one_of(WORDS),
+            })
+            .collect::<String>()
+            .into_bytes();
+        let mut never = Core::new(columns, rows);
+        let mut resized = Core::new(columns, rows);
+        never.read(&bytes);
+        resized.read(&bytes);
+        if never.buffer().behind().is_some() {
+            continue;
+        }
+        let mut sizes = Vec::new();
+        for _ in 0..=seeded.next(4) {
+            sizes.push((2 + seeded.next(30), rows + seeded.next(6)));
+        }
+        sizes.push((columns, rows));
+        for (wide, tall) in &sizes {
+            resized.resize(*wide, *tall);
+        }
+        assert_eq!(
+            texts(&resized),
+            texts(&never),
+            "seed {seed}, {columns} by {rows}, through {sizes:?}: {}",
+            shown(&bytes)
+        );
+        held += 1;
+    }
+    assert!(held > seeds() / 4, "{held}");
+}
+
+// Where the core does not do as the library does, on purpose: a row
+// blanked in a color and then made wider is blank after the next
+// blanking, with no color left on it.
+#[test]
+fn a_row_made_wider_is_blanked_whole() {
+    let mut core = Core::new(10, 2);
+    core.read(b"\x1b[3B\x1b[42m\r\n\x1b8");
+    core.resize(18, 4);
+    core.read(b"\x1bc");
+    let rows = core.buffer().rows();
+    for row in 0..rows.on_screen() {
+        let cells = rows.cells(row).expect("a row of the screen");
+        assert!(
+            cells.iter().all(|cell| cell.is_empty()),
+            "row {row}: {cells:?}"
+        );
+    }
+}
+
+// A new size leaves every row changed, and what waits counted from
+// there.
+#[test]
+fn a_new_size_is_marked_changed_and_counted_afresh() {
+    let mut core = Core::new(10, 3);
+    core.read(b"one\r\ntwo\r\nthree\r\nfour\r\nfive");
+    let buffer = core.buffer_mut();
+    assert_eq!(buffer.take_changed(), Changed::All);
+    assert_eq!(buffer.take_changed(), Changed::Rows(Vec::new()));
+    buffer.resize(10, 2);
+    assert_eq!(buffer.take_changed(), Changed::All);
+    buffer.resize(4, 2);
+    assert_eq!(buffer.take_changed(), Changed::All);
+    buffer.resize(4, 2);
+    assert_eq!(
+        buffer.take_changed(),
+        Changed::Rows(Vec::new()),
+        "the same size is no change"
+    );
+    let waiting = buffer.rows().waiting() * buffer.rows().columns();
+    assert_eq!(buffer.cells_waiting(), waiting);
+    assert_eq!(buffer.passed(waiting), 0);
+    assert_eq!(buffer.passed(waiting - 4), 4);
 }

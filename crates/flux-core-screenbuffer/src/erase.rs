@@ -97,7 +97,7 @@ fn rows_in_use(buffer: &ScreenBuffer) -> usize {
 
 // What the library takes for a cell with nothing in it: a blank or a
 // tab with no color, and none of the marks that show on a blank.
-fn reads_as_empty(cell: Cell) -> bool {
+pub(crate) fn reads_as_empty(cell: Cell) -> bool {
     let look = cell.look();
     !cell.is_joined_to()
         && !cell.wraps()
