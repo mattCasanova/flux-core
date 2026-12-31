@@ -127,11 +127,18 @@ pub(crate) fn cut_at_the_foot(rows: &mut Rows, by: usize) {
 }
 
 // Every row, those that wait and the screen's, oldest first.
-pub(crate) fn every_row(rows: &Rows) -> Vec<Vec<Cell>> {
+//
+// A row with no cells is a fault and is said: left out, every row
+// after it would be counted one too high.
+pub(crate) fn every_row(rows: &Rows) -> Result<Vec<Vec<Cell>>, NoSuchPlace> {
     rows.order
         .iter()
-        .filter_map(|slot| rows.slots.cells(*slot))
-        .map(<[Cell]>::to_vec)
+        .map(|slot| {
+            rows.slots
+                .cells(*slot)
+                .map(<[Cell]>::to_vec)
+                .ok_or(NoSuchPlace)
+        })
         .collect()
 }
 

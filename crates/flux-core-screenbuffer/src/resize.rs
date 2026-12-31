@@ -82,7 +82,7 @@ fn resized(
     let width = rows.columns();
     if columns != width {
         let mut laid = Laid {
-            rows: moved::every_row(rows),
+            rows: moved::every_row(rows)?,
             on_screen: height,
             cursor: *cursor,
         };

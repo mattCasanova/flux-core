@@ -64,19 +64,22 @@ pub(crate) fn cut_or_padded(laid: &mut Laid, columns: usize) {
     laid.cursor.column = laid.cursor.column.min(columns.saturating_sub(1));
 }
 
-// What of a row is past the new width, less the empty room at its
-// end: nothing where that is all there was.
-fn cut(row: &mut Vec<Cell>, columns: usize) -> Option<Vec<Cell>> {
-    if row.len() <= columns {
-        return None;
-    }
-    let mut over = row.split_off(columns);
-    let kept = over
+// The next row's worth of a row's cells from a place on, which is
+// then moved past them; and what is left past it loses the empty
+// room at its end. The cells are never moved along: a long row cut
+// to a narrow width is read once.
+fn next_piece(rest: &mut Vec<Cell>, from: &mut usize, columns: usize) -> Vec<Cell> {
+    let end = from.saturating_add(columns).min(rest.len());
+    let piece = rest.get(*from..end).unwrap_or_default().to_vec();
+    *from = end;
+    let kept = rest
+        .get(end..)
+        .unwrap_or_default()
         .iter()
         .rposition(|cell| !reads_as_empty(*cell))
         .map_or(0, |last| last + 1);
-    over.truncate(kept);
-    (!over.is_empty()).then_some(over)
+    rest.truncate(end + kept);
+    piece
 }
 
 pub(crate) fn narrower(laid: &mut Laid, columns: usize) {
@@ -118,47 +121,51 @@ pub(crate) fn narrower(laid: &mut Laid, columns: usize) {
 // that wrapped, and is shorter than a row, is given back to go at
 // the front of the row after it.
 fn narrowed(
-    mut row: Vec<Cell>,
+    mut rest: Vec<Cell>,
     below: usize,
     (columns, on_screen): (usize, usize),
     cursor: &mut Cursor,
     after: &mut Vec<Vec<Cell>>,
 ) -> Option<Vec<Cell>> {
+    let mut from = 0;
     loop {
-        let mut over = match cut(&mut row, columns) {
-            Some(over) => over,
-            // Empty room before the cursor is taken for blanks the
-            // program wrote, and wraps as they would.
-            None if below == under(on_screen, cursor) && cursor.column > columns => Vec::new(),
-            None => {
-                after.push(row);
-                return None;
-            }
-        };
+        let mut row = next_piece(&mut rest, &mut from, columns);
+        // Empty room before the cursor is taken for blanks the
+        // program wrote, and wraps as they would.
+        let holds_the_cursor = below == under(on_screen, cursor) && cursor.column > columns;
+        if rest.len() == from && !holds_the_cursor {
+            after.push(row);
+            return None;
+        }
         // A wide character may not stand in the last column: it goes
-        // to the next row and leaves a spare cell.
+        // to the next row and leaves a spare cell. Its place there is
+        // the cell before what is left, which the row has a copy of.
         if let Some(last) = columns
             .checked_sub(1)
             .and_then(|last| row.get_mut(last))
             .filter(|last| last.kind() == Kind::Wide)
+            && let Some(before) = from.checked_sub(1)
+            && let Some(first) = rest.get_mut(before)
         {
-            over.insert(0, mem::replace(last, edge_spare()));
+            *first = mem::replace(last, edge_spare());
+            from = before;
         }
         // The spare cell of the old width is no part of the line.
-        if ends_in_an_edge_spare(&over) {
-            if over.len() == 1 {
+        if rest.len() > from && ends_in_an_edge_spare(&rest) {
+            if rest.len() - from == 1 {
                 set_wrap(&mut row, true);
                 after.push(row);
                 return None;
             }
-            over.pop();
-            set_wrap(&mut over, true);
+            rest.pop();
+            set_wrap(&mut rest, true);
         }
         set_wrap(&mut row, true);
         after.push(row);
-        if below >= 1 && over.len() < columns && wraps(&over) {
-            set_wrap(&mut over, false);
-            return Some(over);
+        let over = rest.len() - from;
+        if below >= 1 && (1..columns).contains(&over) && wraps(&rest) {
+            set_wrap(&mut rest, false);
+            return Some(rest.split_off(from));
         }
         // A row more: the cursor has one more under it, or goes onto
         // the new row with what was past the width.
@@ -169,10 +176,9 @@ fn narrowed(
         if below == under_cursor && cursor.column >= columns {
             cursor.column -= columns;
         }
-        if over.len() < columns {
-            over.resize(columns, Cell::EMPTY);
+        if over < columns {
+            rest.resize(from + columns, Cell::EMPTY);
         }
-        row = over;
     }
 }
 
