@@ -1,12 +1,48 @@
 use std::ops::Range;
 
-use flux_core_parser::{Charset, CharsetSlot};
+use flux_core_parser::{Charset, CharsetSlot, CursorShape, Rgb};
 
+use crate::answers::Answer;
 use crate::cell::Cell;
-use crate::constants::{DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, TAB_EVERY};
+use crate::constants::{COLORS, DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, TAB_EVERY};
 use crate::cursor::Cursor;
 use crate::modes::Modes;
 use crate::rows::{NoSuchPlace, Rows};
+
+// One of the two screens a program can write to, less what the two
+// share.
+#[derive(Clone, Debug)]
+pub struct Side {
+    pub(crate) rows: Rows,
+    pub(crate) cursor: Cursor,
+    pub(crate) saved: Cursor,
+}
+
+impl Side {
+    #[must_use]
+    pub const fn rows(&self) -> &Rows {
+        &self.rows
+    }
+
+    #[must_use]
+    pub const fn cursor(&self) -> Cursor {
+        self.cursor
+    }
+
+    #[must_use]
+    pub const fn saved_cursor(&self) -> Cursor {
+        self.saved
+    }
+}
+
+// What a program has asked of the cursor's shape and of its
+// blinking. `None` is "nothing asked": whoever draws the cursor has
+// its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CursorAsked {
+    pub shape: Option<CursorShape>,
+    pub blinks: Option<bool>,
+}
 
 // The screen a program writes to. It answers the parser's calls, and
 // does for each what the library's screen does for it: the tests
@@ -17,11 +53,22 @@ pub struct Screen {
     pub(crate) cursor: Cursor,
     // The cursor as a program last asked for it to be kept.
     pub(crate) saved: Cursor,
+    // The screen that is not in front: the other one, or the first
+    // while the other is in front. The rows that wait are the first
+    // screen's.
+    pub(crate) behind: Side,
     // Which of the cursor's four sets a character is drawn from.
     pub(crate) in_use: usize,
     pub(crate) tabs: Vec<bool>,
     pub(crate) region: Range<usize>,
     pub(crate) modes: Modes,
+    pub(crate) cursor_asked: CursorAsked,
+    pub(crate) title: Option<String>,
+    // The titles put by, the oldest first.
+    pub(crate) title_stack: Vec<Option<String>>,
+    // The colors a program has set, by their numbers.
+    pub(crate) colors: Vec<Option<Rgb>>,
+    pub(crate) answers: Vec<Answer>,
     // Off, every character is written the plain way: for the tests
     // that hold the straight way of writing a run to the plain one.
     pub(crate) quick: bool,
@@ -40,10 +87,18 @@ impl Screen {
         Self {
             cursor: Cursor::default(),
             saved: Cursor::default(),
+            behind: Side {
+                rows: Rows::new(rows.columns(), rows.on_screen()),
+                cursor: Cursor::default(),
+                saved: Cursor::default(),
+            },
             in_use: 0,
-            tabs: (0..rows.columns())
-                .map(|column| column.is_multiple_of(TAB_EVERY))
-                .collect(),
+            tabs: tab_stops_at_first(rows.columns()),
+            cursor_asked: CursorAsked::default(),
+            title: None,
+            title_stack: Vec::new(),
+            colors: vec![None; COLORS],
+            answers: Vec::new(),
             region: 0..rows.on_screen(),
             modes: Modes::AT_FIRST,
             quick: true,
@@ -104,10 +159,64 @@ impl Screen {
         self.region.clone()
     }
 
-    // The oldest rows that wait above the screen are let go, `most`
-    // of them at the most. How many went.
+    // The oldest rows that wait above the first screen are let go,
+    // `most` of them at the most. How many went.
     pub fn let_go(&mut self, most: usize) -> usize {
-        self.rows.let_go(most)
+        if self.modes.has(Modes::OTHER_SCREEN) {
+            self.behind.rows.let_go(most)
+        } else {
+            self.rows.let_go(most)
+        }
+    }
+
+    // The first screen, while the other one is in front of it.
+    #[must_use]
+    pub const fn behind(&self) -> Option<&Side> {
+        if self.modes.has(Modes::OTHER_SCREEN) {
+            Some(&self.behind)
+        } else {
+            None
+        }
+    }
+
+    #[must_use]
+    pub const fn modes(&self) -> Modes {
+        self.modes
+    }
+
+    #[must_use]
+    pub const fn cursor_asked(&self) -> CursorAsked {
+        self.cursor_asked
+    }
+
+    #[must_use]
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    // The titles put by, the oldest first.
+    #[must_use]
+    pub fn title_stack(&self) -> &[Option<String>] {
+        &self.title_stack
+    }
+
+    // A color a program has set, by its number: `None` where it set
+    // none, or took its own back.
+    #[must_use]
+    pub fn color(&self, index: usize) -> Option<Rgb> {
+        self.colors.get(index).copied().flatten()
+    }
+
+    // The answers owed to the program and not yet taken.
+    #[must_use]
+    pub fn answers(&self) -> &[Answer] {
+        &self.answers
+    }
+
+    // The answers owed, for the caller to write back: they are owed
+    // no longer.
+    pub fn take_answers(&mut self) -> Vec<Answer> {
+        std::mem::take(&mut self.answers)
     }
 
     #[must_use]
@@ -150,6 +259,12 @@ impl Screen {
             .copied()
             .unwrap_or(character)
     }
+}
+
+pub(crate) fn tab_stops_at_first(columns: usize) -> Vec<bool> {
+    (0..columns)
+        .map(|column| column.is_multiple_of(TAB_EVERY))
+        .collect()
 }
 
 pub(crate) const fn slot_number(slot: CharsetSlot) -> usize {

@@ -102,6 +102,78 @@ const SHORT: &[&str] = &[
     "\x1b7", "\x1b8", "\x1b[s", "\x1b[u", "\x1bH", "\x1b#8", "\x1b[r", "\x1b[3J",
 ];
 
+// What step 5 builds: the modes, set, reset and asked after; the
+// other screen; a reset; the questions a program is answered; the
+// cursor's style; titles; colors.
+const PRIVATE: &[&str] = &[
+    "1", "3", "6", "7", "12", "25", "47", "1000", "1002", "1003", "1004", "1005", "1006", "1007",
+    "1042", "1049", "1049", "1049", "2004", "2026", "9999",
+];
+const PUBLIC: &[&str] = &["4", "4", "20", "2", "999"];
+const ASKED: &[&str] = &[
+    "\x1b[c",
+    "\x1b[>c",
+    "\x1b[=c",
+    "\x1b[5n",
+    "\x1b[6n",
+    "\x1b[7n",
+    "\x1b[18t",
+    "\x1b[14t",
+    "\x1b]10;?\x07",
+    "\x1b]11;?\x1b\\",
+    "\x1b]4;5;?\x07",
+    "\x1b]12;?\x07",
+];
+const KEPT: &[&str] = &[
+    "\x1bc",
+    "\x1b=",
+    "\x1b>",
+    "\x1b[ q",
+    "\x1b[0 q",
+    "\x1b[1 q",
+    "\x1b[2 q",
+    "\x1b[3 q",
+    "\x1b[4 q",
+    "\x1b[5 q",
+    "\x1b[6 q",
+    "\x1b]2;a title\x07",
+    "\x1b]0;another\x1b\\",
+    "\x1b]2;\x07",
+    "\x1b[22;0t",
+    "\x1b[22;0t",
+    "\x1b[23;0t",
+    "\x1b[23;0t",
+    "\x1b[23;0t",
+    "\x1b]4;1;rgb:ff/00/00\x07",
+    "\x1b]4;255;#102030\x07",
+    "\x1b]104;1\x07",
+    "\x1b]104\x07",
+    "\x1b]10;#123456\x07",
+    "\x1b]11;rgb:1/2/3\x07",
+    "\x1b]12;#abcdef\x07",
+    "\x1b]110\x07",
+    "\x1b]111\x07",
+    "\x1b]112\x07",
+    "\x1b[3b",
+    "\x1b[999b",
+    "\x07",
+    "\x1a",
+    "\x1b]8;;http://example.com\x07",
+    "\x1b]8;;\x07",
+    "\x1b]50;CursorShape=1\x07",
+    "\x1b]50;CursorShape=2\x07",
+];
+
+fn a_mode(seeded: &mut Seeded) -> String {
+    let (private, public) = (seeded.one_of(PRIVATE), seeded.one_of(PUBLIC));
+    let last = seeded.one_of(&["h", "l", "h", "l", "$p"]);
+    if seeded.next(4) == 0 {
+        format!("\x1b[{public}{last}")
+    } else {
+        format!("\x1b[?{private}{last}")
+    }
+}
+
 fn number(seeded: &mut Seeded) -> String {
     match seeded.next(12) {
         0 => String::new(),
@@ -129,7 +201,7 @@ fn written(seed: u64, pieces: usize) -> Vec<String> {
     let mut seeded = Seeded(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut made = Vec::new();
     for _ in 0..pieces {
-        let piece = match seeded.next(16) {
+        let piece = match seeded.next(22) {
             0..=4 => seeded.one_of(WORDS).to_owned(),
             5 => seeded.one_of(ODD).to_owned(),
             6..=7 => seeded.one_of(CONTROLS).to_owned(),
@@ -137,7 +209,10 @@ fn written(seed: u64, pieces: usize) -> Vec<String> {
             9 => seeded.one_of(LOOKS).to_owned(),
             10..=12 => sequence(&mut seeded, MOVES),
             13..=14 => sequence(&mut seeded, CHANGES),
-            _ => seeded.one_of(SHORT).to_owned(),
+            15 => seeded.one_of(SHORT).to_owned(),
+            16..=18 => a_mode(&mut seeded),
+            19 => seeded.one_of(ASKED).to_owned(),
+            _ => seeded.one_of(KEPT).to_owned(),
         };
         made.push(piece);
     }
@@ -277,4 +352,42 @@ fn a_run_written_straight_leaves_what_the_plain_way_leaves() {
         straight > 10_000,
         "only {straight} runs were written straight"
     );
+}
+
+// What the made streams reach too seldom to be trusted with: each a
+// few bytes that show one thing.
+#[test]
+fn a_few_things_the_made_streams_seldom_reach() {
+    let shown_by: [(&str, &[u8]); 6] = [
+        (
+            "a reset makes the other screen's saved cursor new too",
+            b"\x1b[?1049h\x1b[3;3H\x1b[31m\x1b7\x1bc\x1b[?1049hx\x1b8y",
+        ),
+        (
+            "a wrap's mark left mid-row by a tab stop is carried by a shift",
+            b"\x1b[1;7Hab\x1b[Zc\x1b[1;1H\x1b[5@\x1b[2J",
+        ),
+        (
+            "the first screen is as it was left",
+            b"one\r\ntwo\x1b[41m\x1b7\x1b[?1049h\x1b[2;2Hother\x1b[?1049l!\x1b8?",
+        ),
+        (
+            "a wide character inserted takes two cells' room",
+            b"abcdef\x1b[1;2H\x1b[4h\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xadz",
+        ),
+        (
+            "more titles put by than a screen keeps",
+            b"\x1b]2;kept\x07\x1b[22;0t\x1b]2;\x07\x1b[22;0t\x1b[23;0t\x1b[23;0t\x1b[23;0t",
+        ),
+        (
+            "the other screen keeps no row that leaves its top",
+            b"a\r\nb\r\n\x1b[?1049h1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n\x1b[3J\x1b[?1049l",
+        ),
+    ];
+    for (what, bytes) in shown_by {
+        for (columns, rows) in [(7, 4), (10, 2)] {
+            let found = differ(columns, rows, bytes, Cut::Whole);
+            assert!(found.is_empty(), "{what}, {columns} by {rows}: {found:#?}");
+        }
+    }
 }

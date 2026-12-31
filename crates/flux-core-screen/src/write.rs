@@ -17,6 +17,9 @@ pub(crate) fn write(screen: &mut Screen, character: char) {
     if screen.cursor.wrap_owed {
         wrap(screen);
     }
+    if screen.modes.has(Modes::INSERT) {
+        room_made(screen, if wide { 2 } else { 1 });
+    }
     if wide {
         if screen.cursor.column + 1 >= screen.rows.columns() {
             if !screen.modes.has(Modes::WRAP) {
@@ -39,6 +42,26 @@ pub(crate) fn write(screen: &mut Screen, character: char) {
     } else {
         screen.cursor.wrap_owed = true;
     }
+}
+
+// With a program inserting, the cells from the cursor on move along
+// the row to make room; where the character reaches the row's end
+// there is none to make, and nothing moves. Done as the
+// library does it, by swaps: the cells pushed off the row's end come
+// round to the cursor, where the character is then written over
+// them, and what they were decides what that write undoes.
+fn room_made(screen: &mut Screen, width: usize) {
+    let (row, column, columns) = (
+        screen.cursor.row,
+        screen.cursor.column,
+        screen.rows.columns(),
+    );
+    let reworked = screen.rows.rework(row, |cells| {
+        for at in (column..columns - width).rev() {
+            cells.swap(at + width, at);
+        }
+    });
+    screen.done(reworked);
 }
 
 // A mark of no width joins the character before the cursor: the one

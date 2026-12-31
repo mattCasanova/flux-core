@@ -1,14 +1,19 @@
 use flux_core_parser::{
-    Charset, CharsetSlot, LineErase, Look as Change, ScreenErase, Sink, TabClear,
+    Charset, CharsetSlot, CursorShape, CursorStyle, LineErase, Look as Change, Mode, PrivateMode,
+    Rgb, ScreenErase, Sink, TabClear,
 };
 
+use crate::answers::{self, Answer};
+use crate::constants::TITLES_KEPT;
 use crate::controls::{backspace, carriage_return, line_feed, reverse_line_feed, tab};
 use crate::erase;
 use crate::lines::{insert_lines, scroll_down_from, scroll_up_from};
+use crate::modes::Modes;
 use crate::moves;
 use crate::pen::changed;
 use crate::run;
-use crate::screen::{Screen, slot_number};
+use crate::screen::{CursorAsked, Screen, slot_number};
+use crate::switches;
 use crate::write::write;
 
 impl Sink for Screen {
@@ -169,5 +174,105 @@ impl Sink for Screen {
 
     fn set_scroll_region(&mut self, top: u16, bottom: Option<u16>) {
         moves::set_region(self, top, bottom);
+    }
+
+    fn set_keypad_application(&mut self) {
+        self.modes = self.modes.with(Modes::APP_KEYPAD);
+    }
+
+    fn unset_keypad_application(&mut self) {
+        self.modes = self.modes.without(Modes::APP_KEYPAD);
+    }
+
+    fn reset(&mut self) {
+        switches::reset(self);
+    }
+
+    fn set_mode(&mut self, mode: Mode) {
+        switches::mode(self, mode, true);
+    }
+
+    fn unset_mode(&mut self, mode: Mode) {
+        switches::mode(self, mode, false);
+    }
+
+    fn set_private_mode(&mut self, mode: PrivateMode) {
+        switches::private_mode(self, mode, true);
+    }
+
+    fn unset_private_mode(&mut self, mode: PrivateMode) {
+        switches::private_mode(self, mode, false);
+    }
+
+    fn identify(&mut self, intermediate: Option<char>) {
+        answers::identify(self, intermediate);
+    }
+
+    fn device_status(&mut self, asked: u16) {
+        answers::device_status(self, asked);
+    }
+
+    fn report_mode(&mut self, mode: Mode) {
+        answers::mode(self, mode);
+    }
+
+    fn report_private_mode(&mut self, mode: PrivateMode) {
+        answers::private_mode(self, mode);
+    }
+
+    fn report_size_in_pixels(&mut self) {
+        self.answers.push(Answer::SizeInPixels);
+    }
+
+    fn report_size_in_cells(&mut self) {
+        answers::size_in_cells(self);
+    }
+
+    fn set_cursor_style(&mut self, style: Option<CursorStyle>) {
+        self.cursor_asked = CursorAsked {
+            shape: style.map(|style| style.shape),
+            blinks: style.map(|style| style.blinking),
+        };
+    }
+
+    fn set_cursor_shape(&mut self, shape: CursorShape) {
+        self.cursor_asked.shape = Some(shape);
+    }
+
+    fn set_title(&mut self, title: Option<&str>) {
+        self.title = title.map(str::to_owned);
+    }
+
+    fn push_title(&mut self) {
+        if self.title_stack.len() >= TITLES_KEPT {
+            self.title_stack.remove(0);
+        }
+        self.title_stack.push(self.title.clone());
+    }
+
+    fn pop_title(&mut self) {
+        if let Some(title) = self.title_stack.pop() {
+            self.title = title;
+        }
+    }
+
+    fn set_color(&mut self, index: u16, color: Rgb) {
+        if let Some(kept) = self.colors.get_mut(usize::from(index)) {
+            *kept = Some(color);
+        }
+    }
+
+    fn ask_color(&mut self, prefix: &str, index: u16, ends_with: &str) {
+        self.answers.push(Answer::Color {
+            index: usize::from(index),
+            prefix: prefix.to_owned(),
+            ends_with: ends_with.to_owned(),
+        });
+    }
+
+    fn reset_color(&mut self, index: u16) {
+        if let Some(kept) = self.colors.get_mut(usize::from(index)) {
+            *kept = None;
+        }
     }
 }

@@ -1,3 +1,4 @@
+mod answers;
 mod cell;
 mod constants;
 mod controls;
@@ -14,15 +15,17 @@ mod run;
 mod screen;
 mod sink;
 mod slots;
+mod switches;
 mod width;
 mod width_table;
 mod write;
 
+pub use answers::Answer;
 pub use cell::{Cell, Kind};
 pub use cursor::Cursor;
 pub use look::{Look, Marks, Underline};
 pub use modes::Modes;
 pub use paint::Paint;
 pub use rows::{NoSuchPlace, Rows};
-pub use screen::Screen;
+pub use screen::{CursorAsked, Screen, Side};
 pub use width::{Width, width};

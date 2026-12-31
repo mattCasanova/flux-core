@@ -75,3 +75,43 @@ pub(crate) const DRAWN: [char; 32] = [
 // nothing was asked", where one is asked for in the other's field.
 pub(crate) const NAMED_FOREGROUND: u8 = 16;
 pub(crate) const NAMED_BACKGROUND: u8 = 17;
+
+// A mode's bit, by how far it is shifted.
+pub(crate) const SHOW_CURSOR: u32 = 0;
+pub(crate) const APP_CURSOR: u32 = 1;
+pub(crate) const APP_KEYPAD: u32 = 2;
+pub(crate) const MOUSE_CLICKS: u32 = 3;
+pub(crate) const BRACKETED_PASTE: u32 = 4;
+pub(crate) const SGR_MOUSE: u32 = 5;
+pub(crate) const MOUSE_MOTION: u32 = 6;
+pub(crate) const WRAP: u32 = 7;
+pub(crate) const LINE_FEED_NEW_LINE: u32 = 8;
+pub(crate) const ORIGIN: u32 = 9;
+pub(crate) const INSERT: u32 = 10;
+pub(crate) const FOCUS_IN_OUT: u32 = 11;
+pub(crate) const OTHER_SCREEN: u32 = 12;
+pub(crate) const MOUSE_DRAG: u32 = 13;
+pub(crate) const UTF8_MOUSE: u32 = 14;
+pub(crate) const ALTERNATE_SCROLL: u32 = 15;
+pub(crate) const URGENCY_HINTS: u32 = 16;
+
+// The most titles put by: one more and the oldest goes.
+pub(crate) const TITLES_KEPT: usize = 4096;
+
+// The colors a program can set by number: the 256, and the named
+// ones after them, as the library numbers them.
+pub(crate) const COLORS: usize = 269;
+
+// What a program is told it is talking to, as the library answers
+// today: a VT102, and the library's own version (0.26.0) as a number.
+pub(crate) const IDENTITY: &str = "\x1b[?6c";
+pub(crate) const SECOND_IDENTITY: &str = "\x1b[>0;2600;1c";
+pub(crate) const SECOND_IDENTITY_ASKED: char = '>';
+pub(crate) const ALL_IS_WELL: &str = "\x1b[0n";
+pub(crate) const STATUS_ASKED: u16 = 5;
+pub(crate) const PLACE_ASKED: u16 = 6;
+
+// What a mode is said to be, to a program that asks.
+pub(crate) const MODE_UNKNOWN: u8 = 0;
+pub(crate) const MODE_SET: u8 = 1;
+pub(crate) const MODE_RESET: u8 = 2;

@@ -30,6 +30,9 @@ pub(crate) const COLOR_ANSWERED: Rgb = Rgb {
 pub(crate) const CELL_WIDTH: u16 = 8;
 pub(crate) const CELL_HEIGHT: u16 = 16;
 
+// How many colors the library keeps by number.
+pub(crate) const COLORS: usize = 269;
+
 // The library's own numbers for the two colors a cell has when none
 // was asked.
 pub(crate) const FOREGROUND: usize = 256;

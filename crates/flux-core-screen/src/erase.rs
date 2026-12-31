@@ -18,7 +18,7 @@ pub(crate) fn blanked(screen: &mut Screen, row: usize, columns: Range<usize>) {
     screen.done(filled);
 }
 
-fn rows_blanked(screen: &mut Screen, rows: Range<usize>) {
+pub(crate) fn rows_blanked(screen: &mut Screen, rows: Range<usize>) {
     for row in rows {
         blanked(screen, row, 0..screen.rows.columns());
     }
@@ -68,8 +68,14 @@ pub(crate) fn screen(screen: &mut Screen, erase: ScreenErase) {
             screen.done(scrolled);
             rows_blanked(screen, 0..rows - in_use.min(rows));
         }
+        // The rows that wait are the first screen's: with the other
+        // one in front they are left.
+        // The rows that wait are the first screen's: with the other
+        // one in front they are left.
         ScreenErase::Saved => {
-            screen.rows.let_go(usize::MAX);
+            if !screen.modes.has(Modes::OTHER_SCREEN) {
+                screen.rows.let_go(usize::MAX);
+            }
         }
     }
 }

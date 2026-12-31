@@ -2,6 +2,7 @@ use flux_core_parser::Charset;
 
 use crate::cell::{Cell, Kind};
 use crate::constants::{FIRST_PRINTABLE, LAST_PRINTABLE};
+use crate::modes::Modes;
 use crate::screen::Screen;
 use crate::write::write;
 
@@ -30,10 +31,12 @@ pub(crate) fn ascii(screen: &mut Screen, run: &[u8]) {
 //
 // The straight way stops before the last column, so it never wraps,
 // never leaves a wrap owed and never touches a row's wrap. It is not
-// taken with a wrap owed or under the line-drawing set.
+// taken with a wrap owed, under the line-drawing set, or while a
+// program is inserting.
 fn straight(screen: &mut Screen, run: &[u8]) -> usize {
     if !screen.quick
         || screen.cursor.wrap_owed
+        || screen.modes.has(Modes::INSERT)
         || screen.cursor.charsets.get(screen.in_use) != Some(&Charset::Ascii)
     {
         return 0;

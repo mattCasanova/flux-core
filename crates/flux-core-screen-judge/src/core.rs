@@ -1,11 +1,10 @@
-use std::ops::Range;
-
-use flux_core_parser::{Charset, Parser};
-use flux_core_screen::{Cell, Cursor, Rows, Screen};
+use flux_core_parser::Parser;
+use flux_core_screen::Screen;
 
 use crate::constants::ROWS_KEPT;
-use crate::held::{Held, SeenCell, SeenCursor, SeenRow, SeenScreen};
-use crate::library::{Library, sum_of};
+use crate::core_seen::held;
+use crate::held::Held;
+use crate::library::sum_of;
 
 // The core's own screen, fed by the core's parser: what is held to
 // the library's.
@@ -65,77 +64,9 @@ impl Core {
     }
 
     // What the screen holds, in the same values the library's is
-    // seen in. What the core does not hold yet is given as a new
-    // screen has it.
+    // seen in.
     #[must_use]
     pub fn held(&self) -> Held {
-        let rows = self.screen.rows();
-        let new = Library::new(rows.columns(), rows.on_screen()).held();
-        let last_column = rows.columns() - 1;
-        Held {
-            front: SeenScreen {
-                rows: (0..rows.on_screen())
-                    .filter_map(|row| Some(seen_row(rows.cells(row)?, rows.wraps(row)?)))
-                    .collect(),
-                cursor: seen_cursor(self.screen.cursor()),
-                saved: seen_cursor(self.screen.saved_cursor()),
-            },
-            above: above(rows),
-            charset_in_use: u8::try_from(self.screen.charset_in_use()).unwrap_or(u8::MAX),
-            tab_stops: self
-                .screen
-                .tab_stops()
-                .into_iter()
-                .filter(|stop| *stop < last_column)
-                .collect(),
-            region: seen_region(self.screen.region()),
-            bells: usize::try_from(self.parser.rang()).unwrap_or(usize::MAX),
-            ..new
-        }
-    }
-}
-
-fn above(rows: &Rows) -> Vec<SeenRow> {
-    (0..rows.waiting())
-        .filter_map(|nth| Some(seen_row(rows.waiting_cells(nth)?, rows.waiting_wraps(nth)?)))
-        .collect()
-}
-
-fn seen_row(cells: &[Cell], wraps: bool) -> SeenRow {
-    SeenRow {
-        cells: cells
-            .iter()
-            .map(|cell| SeenCell {
-                character: cell.character().unwrap_or(' '),
-                kind: cell.kind(),
-                look: cell.look(),
-                joined: Vec::new(),
-                link: None,
-            })
-            .collect(),
-        wraps,
-    }
-}
-
-fn seen_cursor(cursor: Cursor) -> SeenCursor {
-    SeenCursor {
-        row: cursor.row,
-        column: cursor.column,
-        pen: cursor.pen.look(),
-        wrap_owed: cursor.wrap_owed,
-        line_drawing: cursor
-            .charsets
-            .map(|charset| charset == Charset::LineDrawing),
-    }
-}
-
-// The library's region is found by where its cursor may go, and a
-// region of no rows (one asked for wholly past the screen) is seen
-// that way as the row before its end.
-fn seen_region(region: Range<usize>) -> Range<usize> {
-    if region.is_empty() {
-        region.end.saturating_sub(1)..region.end
-    } else {
-        region
+        held(&self.screen, self.parser.rang())
     }
 }
