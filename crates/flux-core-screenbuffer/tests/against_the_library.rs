@@ -6,6 +6,8 @@
 // what is written here.
 
 use flux_core_judge::{Cut, pieces};
+use flux_core_parser::Parser;
+use flux_core_screenbuffer::{Cell, Changed, ScreenBuffer};
 use flux_core_screenbuffer_judge::{Core, Held, Library};
 
 struct Seeded(u64);
@@ -423,4 +425,109 @@ fn the_oldest_title_goes_when_too_many_are_put_by() {
         "the four oldest went"
     );
     assert!(core == library, "{:#?}", core.differences(&library));
+}
+
+fn on_screen(buffer: &ScreenBuffer) -> Vec<Vec<Cell>> {
+    let rows = buffer.rows();
+    (0..rows.on_screen())
+        .map(|row| rows.cells(row).expect("a row of the screen").to_vec())
+        .collect()
+}
+
+// Where the screen is not as it was and the changes taken do not say
+// so: nothing, if the marks are right.
+fn unmarked_change(before: &[Vec<Cell>], after: &[Vec<Cell>], changed: &Changed) -> Option<String> {
+    let Changed::Rows(marked) = changed else {
+        return None;
+    };
+    if before.len() != after.len() {
+        return Some("the screen's height changed".to_owned());
+    }
+    for (row, (was, is)) in before.iter().zip(after).enumerate() {
+        let columns = marked
+            .iter()
+            .find(|(marked, _)| *marked == row)
+            .map_or(0..0, |(_, columns)| columns.clone());
+        for (column, (old, new)) in was.iter().zip(is).enumerate() {
+            if old != new && !columns.contains(&column) {
+                return Some(format!("row {row} column {column}, marked {columns:?}"));
+            }
+        }
+    }
+    None
+}
+
+// The library's own marks of what changed Flux does not use, so this
+// is held to nothing but itself: after any bytes, every cell outside
+// what was marked is what it was. A wrap is a cell's, so it is held
+// with the cells.
+#[test]
+fn every_cell_not_marked_changed_is_as_it_was() {
+    let mut by_rows = 0_u64;
+    for seed in 0..seeds() / 4 {
+        let (columns, rows) = SIZES[usize::try_from(seed).expect("small") % SIZES.len()];
+        let mut buffer = ScreenBuffer::new(columns, rows);
+        let mut parser = Parser::new();
+        assert_eq!(buffer.take_changed(), Changed::All);
+        for piece in written(seed, 40) {
+            let before = on_screen(&buffer);
+            parser.all(piece.as_bytes(), &mut buffer);
+            let changed = buffer.take_changed();
+            by_rows += u64::from(matches!(changed, Changed::Rows(_)));
+            let found = unmarked_change(&before, &on_screen(&buffer), &changed);
+            assert_eq!(
+                found,
+                None,
+                "seed {seed}, after {}",
+                shown(piece.as_bytes())
+            );
+        }
+        assert_eq!(buffer.take_changed(), Changed::Rows(Vec::new()));
+    }
+    assert!(
+        by_rows > seeds(),
+        "only {by_rows} changes were told by their rows"
+    );
+}
+
+// A screen that marks everything at every write would pass the test
+// above: one cell written marks its row, its columns, and no other.
+#[test]
+fn a_write_marks_the_cells_it_wrote_and_no_others() {
+    let mut buffer = ScreenBuffer::new(20, 5);
+    let mut parser = Parser::new();
+    assert_eq!(
+        buffer.take_changed(),
+        Changed::All,
+        "a new screen is all new"
+    );
+    parser.all(b"\x1b[3;5Hx", &mut buffer);
+    assert_eq!(buffer.take_changed(), Changed::Rows(vec![(2, 4..5)]));
+    parser.all(b"\x1b[1;1Hab\x1b[4;10Hwxyz\x1b[4;2H!", &mut buffer);
+    assert_eq!(
+        buffer.take_changed(),
+        Changed::Rows(vec![(0, 0..2), (3, 1..13)])
+    );
+    parser.all(b"\x1b[2;2H\x1b[31m", &mut buffer);
+    assert_eq!(
+        buffer.take_changed(),
+        Changed::Rows(Vec::new()),
+        "a move and a pen change nothing"
+    );
+    // An erase of what was never written stores nothing.
+    parser.all(b"\x1b[2;1H\x1b[0m\x1b[K", &mut buffer);
+    assert_eq!(buffer.take_changed(), Changed::Rows(Vec::new()));
+    parser.all(b"\x1b[3;1H\x1b[K", &mut buffer);
+    assert_eq!(buffer.take_changed(), Changed::Rows(vec![(2, 0..5)]));
+    for moves_rows in [
+        &b"\x1b[5;1H\n"[..],
+        b"\x1b[1;1H\x1bM",
+        b"\x1b[2L",
+        b"\x1b[?1049h",
+        b"\x1b[?1049l",
+        b"\x1bc",
+    ] {
+        parser.all(moves_rows, &mut buffer);
+        assert_eq!(buffer.take_changed(), Changed::All, "{}", shown(moves_rows));
+    }
 }

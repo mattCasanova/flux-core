@@ -66,6 +66,7 @@ const fn sides_swapped(buffer: &mut ScreenBuffer) {
     mem::swap(&mut buffer.rows, &mut buffer.behind.rows);
     mem::swap(&mut buffer.cursor, &mut buffer.behind.cursor);
     mem::swap(&mut buffer.saved, &mut buffer.behind.saved);
+    buffer.rows.all_changed();
 }
 
 // To the other screen, or back from it. On the way there the other

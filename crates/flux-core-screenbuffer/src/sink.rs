@@ -4,7 +4,7 @@ use flux_core_parser::{
 };
 
 use crate::answers::{self, Answer};
-use crate::constants::TITLES_KEPT;
+use crate::constants::{TITLE_BYTES, TITLES_KEPT};
 use crate::controls::{backspace, carriage_return, line_feed, reverse_line_feed, tab};
 use crate::erase;
 use crate::lines::{insert_lines, scroll_down_from, scroll_up_from};
@@ -240,7 +240,16 @@ impl Sink for ScreenBuffer {
     }
 
     fn set_title(&mut self, title: Option<&str>) {
-        self.title = title.map(str::to_owned);
+        // Cut where it is too long, at the end of a character: a
+        // program may send a title as long as an OSC may be, and
+        // thousands are put by.
+        self.title = title.map(|title| {
+            let mut kept = TITLE_BYTES.min(title.len());
+            while !title.is_char_boundary(kept) {
+                kept -= 1;
+            }
+            title.get(..kept).unwrap_or_default().to_owned()
+        });
     }
 
     fn push_title(&mut self) {

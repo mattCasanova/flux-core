@@ -7,7 +7,7 @@ use crate::cell::Cell;
 use crate::constants::{COLORS, DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, TAB_EVERY, WIDEST};
 use crate::cursor::Cursor;
 use crate::modes::Modes;
-use crate::rows::{NoSuchPlace, Rows};
+use crate::rows::{Changed, NoSuchPlace, Rows};
 
 // One of the two screens a program can write to, less what the two
 // share.
@@ -228,6 +228,12 @@ impl ScreenBuffer {
                 usize::from(count) / (self.rows.columns() / WIDEST).max(1) + 1
             }
         }
+    }
+
+    // What has changed on the screen in front since this was last
+    // asked: for whoever draws it, to draw no more than that.
+    pub fn take_changed(&mut self) -> Changed {
+        self.rows.take_changed()
     }
 
     // The first screen, while the other one is in front of it.

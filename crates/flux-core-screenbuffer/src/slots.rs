@@ -5,12 +5,26 @@ use crate::constants::BLOCK_BYTES;
 use crate::rows::NoSuchPlace;
 
 // What is kept of a row beside its cells.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Head {
     // No cell at or past this column is anything but the empty cell.
     // It may be too large, which costs time. Too small would leave
     // old text on a row used again.
     pub(crate) written: usize,
+    // The columns stored to since changes were last taken: from the
+    // first of them to past the last. It may be too wide, which
+    // costs whoever draws the row; too narrow would leave old text
+    // drawn.
+    pub(crate) changed_from: usize,
+    pub(crate) changed_to: usize,
+}
+
+impl Head {
+    const NEW: Self = Self {
+        written: 0,
+        changed_from: usize::MAX,
+        changed_to: 0,
+    };
 }
 
 // Where cells live: each row a slot of the screen's width, cut from
@@ -69,10 +83,27 @@ impl Slots {
         self.heads.get(slot).copied()
     }
 
-    fn wrote_to(&mut self, slot: usize, end: usize) -> Result<(), NoSuchPlace> {
+    // Every store ends here: the stretch stored to is past nothing
+    // but empty cells no longer, and it has changed.
+    fn stored(&mut self, slot: usize, columns: Range<usize>) -> Result<(), NoSuchPlace> {
         let head = self.heads.get_mut(slot).ok_or(NoSuchPlace)?;
-        head.written = head.written.max(end);
+        head.written = head.written.max(columns.end);
+        head.changed_from = head.changed_from.min(columns.start);
+        head.changed_to = head.changed_to.max(columns.end);
         Ok(())
+    }
+
+    // The columns of a row stored to since changes were last taken.
+    pub(crate) fn changed(&self, slot: usize) -> Option<Range<usize>> {
+        let head = self.heads.get(slot)?;
+        (head.changed_from < head.changed_to).then_some(head.changed_from..head.changed_to)
+    }
+
+    pub(crate) fn changes_taken(&mut self, slot: usize) {
+        if let Some(head) = self.heads.get_mut(slot) {
+            head.changed_from = Head::NEW.changed_from;
+            head.changed_to = Head::NEW.changed_to;
+        }
     }
 
     // The same cell in each column of a stretch.
@@ -93,11 +124,19 @@ impl Slots {
         if columns.end > cells.len() {
             return Err(NoSuchPlace);
         }
-        cells.get_mut(stored).ok_or(NoSuchPlace)?.fill(cell);
+        cells.get_mut(stored.clone()).ok_or(NoSuchPlace)?.fill(cell);
+        // Empty cells stored where all was empty already raise
+        // nothing; those stored over what was written have changed
+        // it.
         if cell.is_empty() {
+            let head = self.heads.get_mut(slot).ok_or(NoSuchPlace)?;
+            if !stored.is_empty() {
+                head.changed_from = head.changed_from.min(stored.start);
+                head.changed_to = head.changed_to.max(stored.end);
+            }
             Ok(())
         } else {
-            self.wrote_to(slot, columns.end)
+            self.stored(slot, columns)
         }
     }
 
@@ -116,7 +155,7 @@ impl Slots {
         for (cell, byte) in cells.iter_mut().zip(run) {
             *cell = pen.lettered_ascii(*byte);
         }
-        self.wrote_to(slot, end)
+        self.stored(slot, column..end)
     }
 
     // A stretch of a row handed over to be written from its start
@@ -135,7 +174,9 @@ impl Slots {
             .ok_or(NoSuchPlace)?;
         let most = cells.len();
         let written = write(cells).min(most);
-        self.wrote_to(slot, start + written)?;
+        if written > 0 {
+            self.stored(slot, start..start + written)?;
+        }
         Ok(written)
     }
 
@@ -148,7 +189,7 @@ impl Slots {
         change: Change,
     ) -> Result<(), NoSuchPlace> {
         change(self.cells_mut(slot).ok_or(NoSuchPlace)?);
-        self.wrote_to(slot, self.columns)
+        self.stored(slot, 0..self.columns)
     }
 
     // An empty slot: one given back before, or one of a new block.
@@ -159,7 +200,7 @@ impl Slots {
             let first = self.heads.len();
             let a_block = self.a_block();
             self.blocks.push(vec![Cell::EMPTY; a_block * self.columns]);
-            self.heads.resize(first + a_block, Head::default());
+            self.heads.resize(first + a_block, Head::NEW);
             self.free.extend((first + 1..first + a_block).rev());
             first
         });
@@ -171,7 +212,7 @@ impl Slots {
             used.fill(Cell::EMPTY);
         }
         if let Some(head) = self.heads.get_mut(slot) {
-            *head = Head::default();
+            *head = Head::NEW;
         }
         slot
     }

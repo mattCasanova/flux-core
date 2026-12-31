@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::mem;
 use std::ops::Range;
 
 use crate::cell::Cell;
@@ -15,6 +16,19 @@ pub struct Rows {
     // The most rows that have waited at once since last counted
     // afresh.
     most_waiting: usize,
+    // Which row is where has changed since changes were last taken:
+    // every row of the screen counts as changed.
+    all_changed: bool,
+}
+
+// What has changed on the screen since changes were last taken.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Changed {
+    // Every row: rows moved, or the screen is another one.
+    All,
+    // These rows, each from its first changed column to past its
+    // last, in order. A row not named is as it was, its wrap too.
+    Rows(Vec<(usize, Range<usize>)>),
 }
 
 // A row or a column that is not there.
@@ -29,6 +43,7 @@ impl Rows {
             on_screen: 0,
             order: VecDeque::new(),
             most_waiting: 0,
+            all_changed: true,
         };
         made.taller(rows.max(1));
         made
@@ -56,6 +71,33 @@ impl Rows {
     #[must_use]
     pub const fn most_waiting(&self) -> usize {
         self.most_waiting
+    }
+
+    // What has changed on the screen since this was last asked, and
+    // from now nothing has. A change is by the screen's row: rows
+    // that move are all of them changed.
+    pub fn take_changed(&mut self) -> Changed {
+        let mut rows = Vec::new();
+        for row in 0..self.on_screen {
+            let Some(slot) = self.slot_of(row) else {
+                continue;
+            };
+            if let Some(columns) = self.slots.changed(slot) {
+                rows.push((row, columns));
+            }
+            self.slots.changes_taken(slot);
+        }
+        if mem::take(&mut self.all_changed) {
+            Changed::All
+        } else {
+            Changed::Rows(rows)
+        }
+    }
+
+    // Every row of the screen counts as changed: for whoever puts
+    // another screen in front, or moves rows by a way of its own.
+    pub const fn all_changed(&mut self) {
+        self.all_changed = true;
     }
 
     // The most that have waited is counted from now.
@@ -312,6 +354,7 @@ impl Rows {
             self.order.insert(above + rows.end - 1, new);
         }
         self.most_waiting = self.most_waiting.max(self.waiting());
+        self.all_changed = true;
         Ok(())
     }
 
@@ -343,6 +386,7 @@ impl Rows {
             let new = self.slots.fresh(blank);
             self.order.insert(waiting + rows.start, new);
         }
+        self.all_changed = true;
         Ok(())
     }
 
@@ -365,12 +409,14 @@ impl Rows {
             }
             self.on_screen += 1;
         }
+        self.all_changed = true;
     }
 
     // The screen is `by` rows shorter, and keeps one row at the
     // least: its top rows go to wait.
     pub fn shorter(&mut self, by: usize) {
         self.on_screen -= by.min(self.on_screen.saturating_sub(1));
+        self.all_changed = true;
         self.most_waiting = self.most_waiting.max(self.waiting());
     }
 }

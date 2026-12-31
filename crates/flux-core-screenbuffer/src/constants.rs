@@ -107,6 +107,9 @@ pub(crate) const UTF8_MOUSE: u32 = 14;
 pub(crate) const ALTERNATE_SCROLL: u32 = 15;
 pub(crate) const URGENCY_HINTS: u32 = 16;
 
+// The most bytes of a title that are kept, as Flux cuts it today.
+pub(crate) const TITLE_BYTES: usize = 2048;
+
 // The most titles put by: one more and the oldest goes.
 pub(crate) const TITLES_KEPT: usize = 4096;
 

@@ -26,6 +26,6 @@ pub use cursor::Cursor;
 pub use look::{Look, Marks, Underline};
 pub use modes::Modes;
 pub use paint::Paint;
-pub use rows::{NoSuchPlace, Rows};
+pub use rows::{Changed, NoSuchPlace, Rows};
 pub use screenbuffer::{CursorAsked, ScreenBuffer, Side};
 pub use width::{Width, width};
