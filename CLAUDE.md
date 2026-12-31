@@ -9,6 +9,11 @@ time. The goal is speed, with the screen known to be right.
 ## Where things are
 
 - `crates/flux-core-parser`: the parser, the first stage built.
+- `crates/flux-core-judge`: the parser Flux uses today, written down:
+  every call `vte` makes for the same bytes, a seeded maker of
+  bytes, and the ways a stream is cut into reads. Tests and benches
+  alone name it. `scripts/bench-parser.sh` times `vte` through it,
+  and the core's parser beside it as that is built.
 - `crates/flux-core-floor`: throwaway benches that say how fast the
   core's shape can go. Deleted when the core exists.
   `scripts/bench-floor.sh` runs them.
@@ -78,6 +83,7 @@ scripts/check.sh --commit   # gitleaks, format, clippy, --lib --bins
 scripts/check.sh --push     # the same fast gate as a commit
 scripts/drift.sh            # where a copy of Flux's checks differs
 scripts/bench-floor.sh      # the floor benches, on Flux's three floods
+scripts/bench-parser.sh     # the parser against `vte`, at six sizes of read
 ```
 
 - The hooks live in `.githooks`, turned on with

@@ -29,8 +29,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-core-judge"
+version = "0.0.0"
+dependencies = [
+ "vte",
+]
+
+[[package]]
 name = "flux-core-parser"
 version = "0.0.0"
+dependencies = [
+ "flux-core-judge",
+]
 
 [[package]]
 name = "log"
