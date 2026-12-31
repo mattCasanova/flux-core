@@ -56,6 +56,16 @@ pub(crate) const LAST_PRINTABLE: u32 = 0x7E;
 pub(crate) const FIRST_PAST_ASCII: u32 = 0x7F;
 pub(crate) const LAST_C1: u32 = 0x9F;
 
+// The table of widths: a character's page is its number less its
+// low byte; in a page four characters share a byte, two bits each.
+pub(crate) const WIDTHS_A_BYTE_SHIFT: u32 = 2;
+pub(crate) const WIDTH_IN_BYTE: u8 = 0b11;
+pub(crate) const WIDTH_BITS: u8 = 2;
+pub(crate) const WIDTH_MASK: u8 = 0b11;
+pub(crate) const WIDTH_NOUGHT: u8 = 1;
+pub(crate) const WIDTH_TWO: u8 = 2;
+pub(crate) const WIDTH_NONE: u8 = 3;
+
 // A tab stop stands at every this many columns until a program says
 // otherwise.
 pub(crate) const TAB_EVERY: usize = 8;

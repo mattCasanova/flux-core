@@ -113,15 +113,27 @@ pub(crate) fn wrap(buffer: &mut ScreenBuffer) {
 // first.
 fn store(buffer: &mut ScreenBuffer, character: char, kind: Kind) {
     let (row, column) = (buffer.cursor.row, buffer.cursor.column);
-    let under = buffer.under_the_cursor();
-    if matches!(under.kind(), Kind::Wide | Kind::WideSpare) {
-        undo_the_wide_one(buffer, under.kind());
-    }
     let cell = buffer
         .cursor
         .pen
         .lettered(buffer.drawn(character))
         .of_kind(kind);
+    // The row is found once where the cell under the cursor is no
+    // part of a wide character, which is nearly always.
+    let over = |cells: &mut [Cell]| match cells.first_mut() {
+        Some(under) if !matches!(under.kind(), Kind::Wide | Kind::WideSpare) => {
+            *under = cell;
+            1
+        }
+        _ => 0,
+    };
+    if buffer.rows.write_within(row, column..column + 1, over) == Ok(1) {
+        return;
+    }
+    let under = buffer.under_the_cursor();
+    if matches!(under.kind(), Kind::Wide | Kind::WideSpare) {
+        undo_the_wide_one(buffer, under.kind());
+    }
     let stored = buffer.rows.put(row, column, cell);
     buffer.done(stored);
 }
