@@ -72,6 +72,8 @@ pub(crate) const TAB_EVERY: usize = 8;
 
 // The library's least width: a wide character needs two columns.
 pub(crate) const FEWEST_COLUMNS: usize = 2;
+// The most cells one character takes.
+pub(crate) const WIDEST: usize = 2;
 
 // The line-drawing set: what each character from `_` to `~` is drawn
 // as (the VT100's special graphics).

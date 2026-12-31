@@ -12,6 +12,9 @@ pub struct Rows {
     slots: Slots,
     on_screen: usize,
     order: VecDeque<usize>,
+    // The most rows that have waited at once since last counted
+    // afresh.
+    most_waiting: usize,
 }
 
 // A row or a column that is not there.
@@ -25,6 +28,7 @@ impl Rows {
             slots: Slots::new(columns),
             on_screen: 0,
             order: VecDeque::new(),
+            most_waiting: 0,
         };
         made.taller(rows.max(1));
         made
@@ -44,6 +48,19 @@ impl Rows {
     #[must_use]
     pub fn waiting(&self) -> usize {
         self.order.len() - self.on_screen
+    }
+
+    // The most rows that have waited at once since `counted_afresh`:
+    // what a caller that keeps a cap is held to, since a program can
+    // send rows up and have them let go within one read.
+    #[must_use]
+    pub const fn most_waiting(&self) -> usize {
+        self.most_waiting
+    }
+
+    // The most that have waited is counted from now.
+    pub fn counted_afresh(&mut self) {
+        self.most_waiting = self.waiting();
     }
 
     fn slot_of(&self, row: usize) -> Option<usize> {
@@ -294,6 +311,7 @@ impl Rows {
             let above = waiting + usize::from(keep);
             self.order.insert(above + rows.end - 1, new);
         }
+        self.most_waiting = self.most_waiting.max(self.waiting());
         Ok(())
     }
 
@@ -353,5 +371,6 @@ impl Rows {
     // least: its top rows go to wait.
     pub fn shorter(&mut self, by: usize) {
         self.on_screen -= by.min(self.on_screen.saturating_sub(1));
+        self.most_waiting = self.most_waiting.max(self.waiting());
     }
 }

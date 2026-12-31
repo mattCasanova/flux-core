@@ -91,6 +91,7 @@ impl Model {
 fn agree(rows: &Rows, model: &Model, step: &str) {
     assert_eq!(rows.on_screen(), model.screen.len(), "{step}");
     assert_eq!(rows.waiting(), model.waiting.len(), "{step}");
+    assert!(rows.most_waiting() >= rows.waiting(), "{step}");
     for (row, wanted) in model.screen.iter().enumerate() {
         let cells = rows.cells(row).expect("a row of the screen");
         assert_eq!(cells, wanted.as_slice(), "row {row} after {step}");

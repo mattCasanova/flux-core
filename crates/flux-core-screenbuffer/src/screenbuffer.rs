@@ -1,10 +1,10 @@
 use std::ops::Range;
 
-use flux_core_parser::{Charset, CharsetSlot, CursorShape, Rgb};
+use flux_core_parser::{Charset, CharsetSlot, CursorShape, Pushes, Rgb};
 
 use crate::answers::Answer;
 use crate::cell::Cell;
-use crate::constants::{COLORS, DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, TAB_EVERY};
+use crate::constants::{COLORS, DRAWN, FEWEST_COLUMNS, FIRST_DRAWN, TAB_EVERY, WIDEST};
 use crate::cursor::Cursor;
 use crate::modes::Modes;
 use crate::rows::{NoSuchPlace, Rows};
@@ -162,12 +162,71 @@ impl ScreenBuffer {
     }
 
     // The oldest rows that wait above the first screen are let go,
-    // `most` of them at the most. How many went.
+    // `most` of them at the most. How many went. The caller has
+    // seen to its cap, and `passed` counts from here.
     pub fn let_go(&mut self, most: usize) -> usize {
-        if self.modes.has(Modes::OTHER_SCREEN) {
-            self.behind.rows.let_go(most)
+        let first = if self.modes.has(Modes::OTHER_SCREEN) {
+            &mut self.behind.rows
         } else {
-            self.rows.let_go(most)
+            &mut self.rows
+        };
+        let gone = first.let_go(most);
+        first.counted_afresh();
+        gone
+    }
+
+    const fn first_screen(&self) -> &Rows {
+        if self.modes.has(Modes::OTHER_SCREEN) {
+            &self.behind.rows
+        } else {
+            &self.rows
+        }
+    }
+
+    // The buffer drops no row of its own accord. Its caller keeps a
+    // cap, counted in cells, by handing it no more bytes than
+    // `budget` says and making room before a stop that `may_push`.
+    // These say where the buffer stands against that cap.
+    //
+    // The cells of the rows that wait.
+    #[must_use]
+    pub fn cells_waiting(&self) -> usize {
+        let first = self.first_screen();
+        first.waiting() * first.columns()
+    }
+
+    // How many bytes with no stop among them may be read under a cap:
+    // a byte sends one row up at the most.
+    #[must_use]
+    pub fn budget(&self, cap: usize) -> usize {
+        cap.saturating_sub(self.cells_waiting()) / self.rows.columns()
+    }
+
+    // By how many cells the rows that wait have passed a cap at any
+    // time since the caller last let rows go: nought for a caller
+    // that kept to it. Rows a program itself had let go since then
+    // are counted: they waited.
+    #[must_use]
+    pub const fn passed(&self, cap: usize) -> usize {
+        let first = self.first_screen();
+        (first.most_waiting() * first.columns()).saturating_sub(cap)
+    }
+
+    // The most rows a stop may send up, on this screen as it is.
+    #[must_use]
+    pub fn may_push(&self, pushes: Pushes) -> usize {
+        let rows = self.rows.on_screen();
+        if self.modes.has(Modes::OTHER_SCREEN) {
+            return 0;
+        }
+        match pushes {
+            Pushes::Rows(count) => rows.min(usize::from(count)),
+            Pushes::Screen => rows,
+            // A wide character takes two cells, and a row holds one
+            // at the least.
+            Pushes::Characters(count) => {
+                usize::from(count) / (self.rows.columns() / WIDEST).max(1) + 1
+            }
         }
     }
 

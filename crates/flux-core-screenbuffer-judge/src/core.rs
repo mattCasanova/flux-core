@@ -1,4 +1,4 @@
-use flux_core_parser::Parser;
+use flux_core_parser::{Found, Parser};
 use flux_core_screenbuffer::ScreenBuffer;
 
 use crate::constants::ROWS_KEPT;
@@ -38,7 +38,60 @@ impl Core {
         // caller keeps the count down, here to what the library is
         // set to keep.
         let over = self.buffer.rows().waiting().saturating_sub(ROWS_KEPT);
-        self.buffer.let_go(over);
+        if over > 0 {
+            self.buffer.let_go(over);
+        }
+    }
+
+    // Read as a caller that keeps a cap of cells reads: no more bytes
+    // at once than the buffer's budget, and room made before a stop
+    // that may send rows up. The most by which the cap was passed
+    // while reading, which is nought if the rule holds.
+    pub fn read_under(&mut self, cap: usize, bytes: &[u8]) -> usize {
+        let mut passed = 0;
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            self.room_for(cap, 1);
+            // A cap of less than one row leaves no budget, and the
+            // rule cannot be kept: a byte is read all the same, and
+            // the pass is told.
+            let budget = self.buffer.budget(cap).max(1).min(rest.len());
+            let Some(now) = rest.get(..budget) else {
+                break;
+            };
+            let Ok(step) = self.parser.next(now, &mut self.buffer) else {
+                break;
+            };
+            // Told before room is made: making room counts afresh.
+            passed = passed.max(self.buffer.passed(cap));
+            if step.stopped {
+                let need = self
+                    .parser
+                    .found()
+                    .iter()
+                    .filter_map(|found| match found {
+                        Found::MayPush(pushes) => Some(self.buffer.may_push(*pushes)),
+                        _ => None,
+                    })
+                    .max();
+                self.room_for(cap, need.unwrap_or(0));
+                self.parser.apply(&mut self.buffer);
+            }
+            passed = passed.max(self.buffer.passed(cap));
+            rest = rest.get(step.read..).unwrap_or_default();
+        }
+        passed
+    }
+
+    // The oldest rows are let go until this many more fit under the
+    // cap.
+    fn room_for(&mut self, cap: usize, rows: usize) {
+        let columns = self.buffer.rows().columns();
+        let waiting = self.buffer.cells_waiting() / columns;
+        let over = (waiting + rows).saturating_sub(cap / columns);
+        if over > 0 {
+            self.buffer.let_go(over);
+        }
     }
 
     #[must_use]
