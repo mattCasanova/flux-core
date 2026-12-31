@@ -70,7 +70,7 @@ Flux's, as they are in its `CLAUDE.md`:
 - An exception to a lint is `#[expect(lint, reason = "…")]`, never
   `#[allow]`.
 - A new third-party crate waits for Matt's yes. Yes so far: `memchr`;
-  `vte` and `alacritty_terminal` for tests alone.
+  `vte`, `alacritty_terminal` and `unicode-width` for tests alone.
 - A source file past 400 lines of code warns, and past 500 fails.
   Tests are not counted.
 - No globals, singletons or mutable statics.
