@@ -14,7 +14,7 @@ use std::fs;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use flux_core_judge::{Counted, Heard, Old, OldMachine, Tally, as_a_pty_gives};
+use flux_core_judge::{Counted, Heard, Old, OldMachine, Reader, Tally, as_a_pty_gives};
 use flux_core_parser::{
     Charset, CharsetSlot, CursorShape, CursorStyle, Flow, KeyboardApply, KeyboardModes, LineErase,
     Link, Look, Machine, Mode, ModifyOtherKeys, Numbers, Osc, Parser, PrivateMode, Raw, Rgb,
@@ -25,6 +25,9 @@ use flux_core_parser::{
 const BYTES_A_READ: usize = 1024;
 const VTE: &str = "vte";
 const CORE: &str = "core";
+// What Flux does today: its own reader to the next stop, then `vte`
+// over the same bytes. Two parses, and the true line to beat.
+const TODAY: &str = "today";
 // The two machines with no layer over them: what is found is counted
 // and nothing is said of what it means.
 const VTE_MACHINE: &str = "vte-machine";
@@ -73,6 +76,22 @@ fn parsed(way: &str, written: &[u8], bytes_a_read: usize) -> Option<Counted> {
         let mut heard = Heard(Counted::default());
         for read in reads {
             old.read(read, &mut heard);
+        }
+        return Some(heard.0);
+    }
+    if way == TODAY {
+        let mut reader = Reader::new();
+        let mut old = Old::new();
+        let mut heard = Heard(Counted::default());
+        for read in reads {
+            let mut rest = read;
+            while !rest.is_empty() {
+                let (shown, after) = rest
+                    .split_at_checked(reader.read(rest))
+                    .unwrap_or((rest, &[]));
+                old.read(shown, &mut heard);
+                rest = after;
+            }
         }
         return Some(heard.0);
     }
@@ -234,7 +253,7 @@ fn say(line: &str) {
 )]
 fn usage(wrong: &str) -> ExitCode {
     eprintln!(
-        "bench: {wrong}\nbench FILE WAY [BYTES_A_READ], where WAY is vte, core, vte-machine, machine or nothing"
+        "bench: {wrong}\nbench FILE WAY [BYTES_A_READ], where WAY is vte, today, core, vte-machine, machine or nothing"
     );
     ExitCode::FAILURE
 }

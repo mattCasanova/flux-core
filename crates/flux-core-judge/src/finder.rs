@@ -181,20 +181,54 @@ impl Perform for Notes {
     }
 }
 
+// The stand-in as a reader fed a piece at a time, for the bench: Flux
+// today runs its reader over the bytes to the next stop, then `vte`
+// over the same bytes, and that pair is the line to beat.
+#[derive(Default)]
+pub struct Reader {
+    machine: Parser,
+    notes: Notes,
+}
+
+impl std::fmt::Debug for Reader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Reader")
+    }
+}
+
+impl Reader {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    // Reads to just past the next stop, or to the end, and says how
+    // far that was. What was found is dropped: the bench has nobody
+    // to tell.
+    pub fn read(&mut self, bytes: &[u8]) -> usize {
+        let read = self
+            .machine
+            .advance_until_terminated(&mut self.notes, bytes);
+        self.notes.seen.clear();
+        read
+    }
+}
+
 #[must_use]
 pub fn stops(bytes: &[u8]) -> Stops {
-    let mut machine = Parser::new();
-    let mut notes = Notes::default();
+    let mut reader = Reader::new();
     let mut stops = Vec::new();
     let mut at = 0;
     while let Some(rest) = bytes.get(at..).filter(|rest| !rest.is_empty()) {
-        at += machine.advance_until_terminated(&mut notes, rest);
-        if !notes.seen.is_empty() {
-            stops.push((at, core::mem::take(&mut notes.seen)));
+        at += reader
+            .machine
+            .advance_until_terminated(&mut reader.notes, rest);
+        if !reader.notes.seen.is_empty() {
+            stops.push((at, core::mem::take(&mut reader.notes.seen)));
         }
     }
     Stops {
         stops,
-        rang: notes.rang,
+        rang: reader.notes.rang,
     }
 }

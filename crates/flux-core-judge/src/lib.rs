@@ -9,7 +9,7 @@ mod old;
 
 pub use call::{Call, Counted, Written};
 pub use cut::{Cut, pieces};
-pub use finder::{Seen, Stops, stops};
+pub use finder::{Reader, Seen, Stops, stops};
 pub use found::{Found, OldMachine, Tally, found};
 pub use heard::{CALLS, Heard};
 pub use made::{

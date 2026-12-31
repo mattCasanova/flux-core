@@ -12,7 +12,7 @@
 #   scripts/bench-parser.sh [bytes_a_read...]
 #
 #   FLOODS="colored long-lines"   only these files
-#   WAYS="vte"                    only these ways (vte, core,
+#   WAYS="vte"                    only these ways (vte, today, core,
 #                                 vte-machine, machine)
 #
 # Run it outside Claude Code's sandbox: `/usr/bin/time -l` counts
@@ -75,7 +75,7 @@ else
 fi
 
 if [ $# -eq 0 ]; then set -- 1 4 16 64 1024 65536; fi
-ways=${WAYS:-vte core}
+ways=${WAYS:-vte today core}
 
 # The least instructions, cycles and milliseconds of five runs, and
 # the characters and calls counted.
