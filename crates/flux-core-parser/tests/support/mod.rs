@@ -26,7 +26,16 @@ impl Told {
 // What the core's parser tells a sink for these bytes, cut this way,
 // in `vte`'s words.
 pub(crate) fn told(bytes: &[u8], cut: Cut) -> Vec<Call> {
-    let mut parser = Parser::new();
+    let short = told_by(Parser::new(), bytes, cut);
+    assert_eq!(
+        told_by(Parser::table_only(), bytes, cut),
+        short,
+        "the table and the short way differ"
+    );
+    short
+}
+
+fn told_by(mut parser: Parser, bytes: &[u8], cut: Cut) -> Vec<Call> {
     let mut told = Told::default();
     for read in pieces(bytes, cut) {
         let mut rest = read;

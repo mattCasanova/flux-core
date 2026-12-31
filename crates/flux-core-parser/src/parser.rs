@@ -38,6 +38,16 @@ impl Parser {
         Self::default()
     }
 
+    // A parser with the short way for a CSI shut, so that the tests
+    // can hold the short way and the table to each other.
+    #[must_use]
+    pub fn table_only() -> Self {
+        Self {
+            machine: Machine::table_only(),
+            kept: Kept::default(),
+        }
+    }
+
     // # Errors
     //
     // `Unapplied` where the last stop was never applied: until it

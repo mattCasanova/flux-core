@@ -48,3 +48,9 @@ pub(crate) const ALTERNATE_SCREEN_MODES: [u16; 3] = [47, 1047, 1049];
 pub(crate) const BATCH_MODE: u16 = 2026;
 // Set or reset, the screen is cleared for it and no width changes.
 pub(crate) const COLUMNS_MODE: u16 = 3;
+pub(crate) const CSI_OPENS: &[u8] = b"[";
+pub(crate) const PRIVATE: u8 = b'?';
+pub(crate) const PRIVATE_MARK: &[u8] = b"?";
+// The bytes that end a CSI.
+pub(crate) const FIRST_LAST_BYTE: u8 = 0x40;
+pub(crate) const LAST_LAST_BYTE: u8 = 0x7E;

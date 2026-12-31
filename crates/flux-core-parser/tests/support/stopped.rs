@@ -34,7 +34,16 @@ fn seen(found: Found, parser: &Parser) -> Seen {
 // Where the core's parser stops in these bytes, cut this way, and
 // what it finds at each stop, in the stand-in's words.
 pub(crate) fn stopped(bytes: &[u8], cut: Cut) -> Stops {
-    let mut parser = Parser::new();
+    let short = stopped_by(Parser::new(), bytes, cut);
+    assert_eq!(
+        stopped_by(Parser::table_only(), bytes, cut),
+        short,
+        "the table and the short way differ"
+    );
+    short
+}
+
+fn stopped_by(mut parser: Parser, bytes: &[u8], cut: Cut) -> Stops {
     let mut stops = Vec::new();
     let mut at = 0;
     for read in pieces(bytes, cut) {

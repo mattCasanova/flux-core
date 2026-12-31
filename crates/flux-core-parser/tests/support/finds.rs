@@ -73,7 +73,16 @@ impl Raw for Finds {
 }
 
 pub(crate) fn found(bytes: &[u8], cut: Cut) -> Vec<Found> {
-    let mut machine = Machine::new();
+    let short = found_by(Machine::new(), bytes, cut);
+    assert_eq!(
+        found_by(Machine::table_only(), bytes, cut),
+        short,
+        "the table and the short way differ"
+    );
+    short
+}
+
+fn found_by(mut machine: Machine, bytes: &[u8], cut: Cut) -> Vec<Found> {
     let mut finds = Finds::default();
     for read in pieces(bytes, cut) {
         assert_eq!(

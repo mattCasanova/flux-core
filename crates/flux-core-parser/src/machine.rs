@@ -1,4 +1,7 @@
-use crate::constants::{BELL, DELETE, ESCAPE, FIRST_PRINTABLE, MOST_INTERMEDIATES};
+use crate::constants::{
+    BELL, CSI_OPENS, DELETE, ESCAPE, FIRST_LAST_BYTE, FIRST_PRINTABLE, LAST_LAST_BYTE,
+    MOST_INTERMEDIATES, PRIVATE, PRIVATE_MARK,
+};
 use crate::ground;
 use crate::kept::Kept;
 use crate::numbers::Numbers;
@@ -21,12 +24,23 @@ pub struct Machine {
     // is read to its end and marked as one to ignore.
     ignored: bool,
     osc: OscSoFar,
+    // Every sequence goes by the table, the short way shut: for the
+    // tests, which hold the two ways to each other.
+    table_only: bool,
 }
 
 impl Machine {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[must_use]
+    pub fn table_only() -> Self {
+        Self {
+            table_only: true,
+            ..Self::default()
+        }
     }
 
     // Reads to the end of the bytes, or to just past the byte that
@@ -36,7 +50,11 @@ impl Machine {
         let mut rest = bytes;
         while let Some((first, after)) = rest.split_first() {
             if self.state == table::GROUND {
-                rest = self.ground(*first, rest, after, raw);
+                let (left, flow) = self.ground(*first, rest, after, raw);
+                rest = left;
+                if flow == Flow::Stop {
+                    break;
+                }
             } else {
                 rest = after;
                 if self.step(*first, raw) == Flow::Stop {
@@ -53,10 +71,13 @@ impl Machine {
         all: &'a [u8],
         after: &'a [u8],
         raw: &mut R,
-    ) -> &'a [u8] {
-        if !self.kept.is_empty() {
+    ) -> (&'a [u8], Flow) {
+        let rest = if !self.kept.is_empty() {
             ground::finish(all, &mut self.kept, raw)
         } else if first == ESCAPE {
+            if let Some(done) = self.short_way(after, raw) {
+                return done;
+            }
             self.enter(table::ESCAPE);
             after
         } else if first == DELETE {
@@ -67,7 +88,52 @@ impl Machine {
             after
         } else {
             ground::printable(all, &mut self.kept, raw)
+        };
+        (rest, Flow::On)
+    }
+
+    // The short way for the commonest sequence: `[`, a `?` or none,
+    // digits and `;`, and a last byte. It fills the same numbers the
+    // table would and makes the same call. At any other byte, a 33rd
+    // number or the read's end it stops where it is and the table
+    // goes on from there, in the state the table would be in.
+    fn short_way<'a, R: Raw>(
+        &mut self,
+        after_escape: &'a [u8],
+        raw: &mut R,
+    ) -> Option<(&'a [u8], Flow)> {
+        if self.table_only {
+            return None;
         }
+        let mut rest = after_escape.strip_prefix(CSI_OPENS)?;
+        self.enter(table::CSI_ENTRY);
+        let entered = rest.len();
+        if let Some(marked) = rest.strip_prefix(PRIVATE_MARK) {
+            self.collect(PRIVATE);
+            rest = marked;
+        }
+        while let Some((byte, after)) = rest.split_first() {
+            let taken = match *byte {
+                b'0'..=b'9' => self.numbers.digit(*byte & 0x0F),
+                b';' => self.numbers.number_ends(),
+                FIRST_LAST_BYTE..=LAST_LAST_BYTE if self.numbers.number_ends() => {
+                    self.state = table::GROUND;
+                    let flow = raw.csi(&self.numbers, self.intermediates(), false, *byte);
+                    return Some((after, flow));
+                }
+                _ => false,
+            };
+            if !taken {
+                break;
+            }
+            rest = after;
+        }
+        // Any byte taken after the `[` is one the table reads numbers
+        // after.
+        if rest.len() != entered {
+            self.state = table::CSI_NUMBERS;
+        }
+        Some((rest, Flow::On))
     }
 
     pub(crate) const fn numbers(&self) -> &Numbers {
