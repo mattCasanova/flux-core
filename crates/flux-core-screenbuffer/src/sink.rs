@@ -243,6 +243,7 @@ impl Sink for ScreenBuffer {
         // Cut where it is too long, at the end of a character: a
         // program may send a title as long as an OSC may be, and
         // thousands are put by.
+        self.titles_set += 1;
         self.title = title.map(|title| {
             let mut kept = TITLE_BYTES.min(title.len());
             while !title.is_char_boundary(kept) {
@@ -261,6 +262,7 @@ impl Sink for ScreenBuffer {
 
     fn pop_title(&mut self) {
         if let Some(title) = self.title_stack.pop() {
+            self.titles_set += 1;
             self.title = title;
         }
     }

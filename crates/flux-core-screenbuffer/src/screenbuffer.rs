@@ -69,6 +69,7 @@ pub struct ScreenBuffer {
     pub(crate) modes: Modes,
     pub(crate) cursor_asked: CursorAsked,
     pub(crate) title: Option<String>,
+    pub(crate) titles_set: u64,
     // The titles put by, the oldest first.
     pub(crate) title_stack: Vec<Option<String>>,
     // The colors a program has set, by their numbers.
@@ -101,6 +102,7 @@ impl ScreenBuffer {
             tabs: tab_stops_at_first(rows.columns()),
             cursor_asked: CursorAsked::default(),
             title: None,
+            titles_set: 0,
             title_stack: Vec::new(),
             colors: vec![None; COLORS],
             answers: Vec::new(),
@@ -311,6 +313,15 @@ impl ScreenBuffer {
     #[must_use]
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
+    }
+
+    // How many times a program has set the title or put one back: a
+    // number that only grows, so a caller that reads it before and
+    // after knows a title was set though it is the same one. A
+    // reset takes the title away and is not counted.
+    #[must_use]
+    pub const fn titles_set(&self) -> u64 {
+        self.titles_set
     }
 
     // The titles put by, the oldest first.

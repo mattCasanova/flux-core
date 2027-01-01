@@ -297,3 +297,19 @@ fn a_run_with_controls_in_it_is_read_to_its_end() {
     assert_eq!(row, "a\u{4e2d} b");
     assert_eq!(buffer.cursor().column, 4);
 }
+
+#[test]
+fn a_title_set_is_counted_though_it_is_the_same_one_and_a_reset_is_not() {
+    let mut buffer = ScreenBuffer::new(10, 2);
+    buffer.set_title(Some("a"));
+    buffer.set_title(Some("a"));
+    assert_eq!(buffer.titles_set(), 2);
+    buffer.pop_title();
+    assert_eq!(buffer.titles_set(), 2, "none was put by to put back");
+    buffer.push_title();
+    buffer.set_title(None);
+    buffer.pop_title();
+    assert_eq!((buffer.titles_set(), buffer.title()), (4, Some("a")));
+    buffer.reset();
+    assert_eq!((buffer.titles_set(), buffer.title()), (4, None));
+}
