@@ -270,3 +270,110 @@ fn a_row_that_leaves_is_used_again_whatever_is_written() {
     }
     assert_eq!(buffer.faults(), 0);
 }
+
+fn every_cell(buffer: &ScreenBuffer) -> Vec<Vec<flux_core_screenbuffer::Cell>> {
+    let first = buffer
+        .behind()
+        .map_or_else(|| buffer.rows(), |behind| behind.rows());
+    let waiting = (0..first.waiting()).map(|nth| first.waiting_cells(nth));
+    let on_screens = [first, buffer.rows()];
+    let shown = on_screens
+        .iter()
+        .flat_map(|rows| (0..rows.on_screen()).map(|row| rows.cells(row)));
+    waiting
+        .chain(shown)
+        .map(|cells| cells.expect("a row there is").to_vec())
+        .collect()
+}
+
+// Room given back changes nothing that is held: a buffer that gives
+// its spare room back, over and over, holds cell for cell what one
+// that never does holds, fed the same bytes and let go of the same
+// rows. Rows written into room made again hold nothing of the rows
+// that were there before.
+#[test]
+fn room_given_back_changes_no_cell_whatever_is_written_after() {
+    for (columns, rows) in [(20, 6), (133, 41)] {
+        let mut gives = ScreenBuffer::new(columns, rows);
+        let mut keeps = ScreenBuffer::new(columns, rows);
+        let mut parsers = (Parser::new(), Parser::new());
+        let mut went = 0;
+        for seed in 0..8 {
+            for (nth, read) in hostile(seed, BLOCK).chunks(4096).enumerate() {
+                parsers.0.all(read, &mut gives);
+                parsers.1.all(read, &mut keeps);
+                // Most often the oldest rows past a cap, sometimes
+                // every row, and now and then none.
+                let most = match nth % 5 {
+                    0 => usize::MAX,
+                    1 => 0,
+                    _ => gives.rows().waiting().saturating_sub(300),
+                };
+                assert_eq!(gives.let_go(most), keeps.let_go(most));
+                if nth % 3 != 2 {
+                    went += gives.release_spare();
+                }
+                assert_eq!(gives.cursor(), keeps.cursor(), "seed {seed}, read {nth}");
+                assert_eq!(
+                    every_cell(&gives),
+                    every_cell(&keeps),
+                    "seed {seed}, read {nth}, {columns} columns"
+                );
+            }
+        }
+        assert!(went > 0, "{columns} columns: no room ever went back");
+        assert_eq!(gives.faults(), 0);
+        assert!(gives.rows_made() <= keeps.rows_made());
+    }
+}
+
+// What goes back is every block of rows with none in use but one,
+// and `rows_made` says so. Rows that are held pin their blocks: with
+// all of them let go the buffer holds a screen's rows and a block
+// to spare, and asked again it gives nothing more.
+#[test]
+fn room_goes_back_when_asked_and_not_before() {
+    let mut buffer = ScreenBuffer::new(118, 41);
+    let mut parser = Parser::new();
+    let small = buffer.rows_made();
+    parser.all("a line\r\n".repeat(20_000).as_bytes(), &mut buffer);
+    let large = buffer.rows_made();
+    assert!(large >= 20_000, "{large}");
+    assert_eq!(buffer.release_spare(), 0, "every row is held");
+    assert_eq!(buffer.let_go(usize::MAX), 20_000 - 40);
+    assert_eq!(
+        buffer.rows_made(),
+        large,
+        "to let rows go gives no room back"
+    );
+    let went = buffer.release_spare();
+    assert_eq!(buffer.rows_made(), large - went);
+    assert!(
+        buffer.rows_made() <= 3 * small,
+        "room for {} rows is kept, where a new buffer has {small}",
+        buffer.rows_made()
+    );
+    assert_eq!(buffer.release_spare(), 0, "nothing more is spare");
+    parser.all("more\r\n".repeat(20_000).as_bytes(), &mut buffer);
+    assert_eq!(buffer.rows_made(), large, "the same room is made again");
+    assert_eq!(buffer.faults(), 0);
+}
+
+// A block with one row in use is not spare. The screen's two rows
+// are put on either side of where one block ends and the next
+// starts, each the one row of its block that is held, and both are
+// there after.
+#[test]
+fn a_block_with_one_row_held_is_kept() {
+    for lines in 2_040_usize..2_060 {
+        let mut gives = ScreenBuffer::new(20, 2);
+        let mut keeps = ScreenBuffer::new(20, 2);
+        let text = "\r\na line".repeat(lines);
+        Parser::new().all(text.as_bytes(), &mut gives);
+        Parser::new().all(text.as_bytes(), &mut keeps);
+        assert_eq!(gives.let_go(usize::MAX), keeps.let_go(usize::MAX));
+        gives.release_spare();
+        assert_eq!(every_cell(&gives), every_cell(&keeps), "{lines} lines");
+        assert_eq!(gives.faults(), 0);
+    }
+}

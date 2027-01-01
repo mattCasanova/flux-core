@@ -356,6 +356,15 @@ impl ScreenBuffer {
         self.rows.slots.made() + self.behind.rows.slots.made()
     }
 
+    // The room of rows no longer held, on both screens, goes back to
+    // the system, and `rows_made` falls by as many: how many that
+    // is. For the caller to ask once many rows have gone for good,
+    // and not each time a few do, as room given back and wanted
+    // again is made again.
+    pub fn release_spare(&mut self) -> usize {
+        self.rows.release_spare() + self.behind.rows.release_spare()
+    }
+
     #[must_use]
     pub const fn faults(&self) -> u64 {
         self.faults

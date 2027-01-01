@@ -56,6 +56,9 @@ pub(crate) const BLANK_WRITTEN: char = ' ';
 // holds at least one row. Sized in bytes and not in rows, so that a
 // very wide screen takes no more at a line feed than a narrow one.
 pub(crate) const BLOCK_BYTES: usize = 1024 * 1024;
+// Said of a block, in place of how many of its rows are not in use,
+// while its cells are being given back. No block holds this many.
+pub(crate) const GONE: usize = usize::MAX;
 
 // The printable characters of ASCII, each one cell wide, and the
 // controls on either side of them.

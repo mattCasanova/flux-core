@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use crate::cell::Cell;
-use crate::constants::BLOCK_BYTES;
+use crate::constants::{BLOCK_BYTES, GONE};
 use crate::rows::NoSuchPlace;
 
 // What is kept of a row beside its cells.
@@ -43,6 +43,10 @@ pub(crate) struct Slots {
     blocks: Vec<Vec<Cell>>,
     heads: Vec<Head>,
     free: Vec<usize>,
+    // The blocks whose cells went back to the system. Each keeps its
+    // place, so no row's number changes, and holds nothing until it
+    // is used again.
+    released: Vec<usize>,
 }
 
 impl Slots {
@@ -54,6 +58,7 @@ impl Slots {
             blocks: Vec::new(),
             heads: Vec::new(),
             free: Vec::new(),
+            released: Vec::new(),
         }
     }
 
@@ -194,21 +199,14 @@ impl Slots {
 
     // How many rows there is room made for, in use or free.
     pub(crate) const fn made(&self) -> usize {
-        self.heads.len()
+        self.heads.len() - (self.released.len() << self.block_shift)
     }
 
     // An empty slot: one given back before, or one of a new block.
     // The two steps of emptying in this order: the cells before
     // `written` are zeroed, and then `written` is nothing.
     pub(crate) fn take(&mut self) -> usize {
-        let slot = self.free.pop().unwrap_or_else(|| {
-            let first = self.heads.len();
-            let a_block = self.a_block();
-            self.blocks.push(vec![Cell::EMPTY; a_block * self.columns]);
-            self.heads.resize(first + a_block, Head::NEW);
-            self.free.extend((first + 1..first + a_block).rev());
-            first
-        });
+        let slot = self.free.pop().unwrap_or_else(|| self.a_block_more());
         let written = self.heads.get(slot).map_or(0, |head| head.written);
         if let Some(used) = self
             .cells_mut(slot)
@@ -220,6 +218,64 @@ impl Slots {
             *head = Head::NEW;
         }
         slot
+    }
+
+    // A block's worth of slots more, and the first of them: those of
+    // a block whose cells went back, where there is one, and else of
+    // a new block.
+    fn a_block_more(&mut self) -> usize {
+        let a_block = self.a_block();
+        let cells = vec![Cell::EMPTY; a_block * self.columns];
+        let first = if let Some(block) = self.released.pop() {
+            if let Some(empty) = self.blocks.get_mut(block) {
+                *empty = cells;
+            }
+            block << self.block_shift
+        } else {
+            self.blocks.push(cells);
+            let first = self.heads.len();
+            self.heads.resize(first + a_block, Head::NEW);
+            first
+        };
+        self.free.extend((first + 1..first + a_block).rev());
+        first
+    }
+
+    // The cells of each block with no row in use go back to the
+    // system, but for one block kept so that the next row costs no
+    // new one. How many rows' worth went.
+    //
+    // Nothing here does this of itself. A slot given back is most
+    // often taken again at once, and a block let go then would be
+    // made and emptied again for it: whoever holds the rows knows
+    // when many have gone for good, and asks then. It reads every
+    // slot not in use once.
+    pub(crate) fn release_spare(&mut self) -> usize {
+        let a_block = self.a_block();
+        let shift = self.block_shift;
+        let mut free_in = vec![0_usize; self.blocks.len()];
+        for slot in &self.free {
+            if let Some(count) = free_in.get_mut(slot >> shift) {
+                *count += 1;
+            }
+        }
+        let mut spare: Vec<usize> = (0..self.blocks.len())
+            .filter(|block| free_in.get(*block) == Some(&a_block))
+            .collect();
+        spare.pop();
+        for block in &spare {
+            if let Some(cells) = self.blocks.get_mut(*block) {
+                *cells = Vec::new();
+            }
+            if let Some(count) = free_in.get_mut(*block) {
+                *count = GONE;
+            }
+        }
+        self.free
+            .retain(|slot| free_in.get(slot >> shift) != Some(&GONE));
+        let went = spare.len() * a_block;
+        self.released.append(&mut spare);
+        went
     }
 
     // A slot taken and filled with `blank`, where that is not the

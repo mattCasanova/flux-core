@@ -355,6 +355,12 @@ impl Rows {
         going
     }
 
+    // The room of rows no longer held goes back to the system. How
+    // many rows' worth went.
+    pub(crate) fn release_spare(&mut self) -> usize {
+        self.slots.release_spare()
+    }
+
     // The newest rows that wait come down onto the screen's top, and
     // as many leave its foot for good. How many came.
     pub fn bring_down(&mut self, most: usize) -> usize {
