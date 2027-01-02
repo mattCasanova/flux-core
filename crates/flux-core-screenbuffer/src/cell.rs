@@ -56,6 +56,12 @@ impl Cell {
         second: 0,
     };
 
+    // The bits of the first word that are how a cell looks. All of
+    // the second are.
+    pub(crate) const LOOKS: u64 = (low_bits(PAINT_BITS) << FOREGROUND_SHIFT)
+        | (low_bits(MARKS_BITS) << MARKS_SHIFT)
+        | (low_bits(UNDERLINE_BITS) << UNDERLINE_SHIFT);
+
     #[must_use]
     pub fn new(character: char, kind: Kind, look: Look) -> Self {
         Self::EMPTY.with(character, kind).looking(look)
@@ -218,10 +224,12 @@ impl Cell {
     // Whether two cells look alike, whatever they hold.
     #[must_use]
     pub const fn looks_like(self, other: Self) -> bool {
-        let looks = (low_bits(PAINT_BITS) << FOREGROUND_SHIFT)
-            | (low_bits(MARKS_BITS) << MARKS_SHIFT)
-            | (low_bits(UNDERLINE_BITS) << UNDERLINE_SHIFT);
-        (self.first ^ other.first) & looks == 0 && self.second == other.second
+        (self.first ^ other.first) & Self::LOOKS == 0 && self.second == other.second
+    }
+
+    // The two words, for what reads many cells at a step (`told.rs`).
+    pub(crate) const fn words(self) -> (u64, u64) {
+        (self.first, self.second)
     }
 
     // The same cell, of another kind.

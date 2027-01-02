@@ -65,6 +65,8 @@ pub(crate) const GONE: usize = usize::MAX;
 pub(crate) const FIRST_PRINTABLE: u32 = 0x20;
 pub(crate) const LAST_PRINTABLE: u32 = 0x7E;
 pub(crate) const FIRST_PAST_ASCII: u32 = 0x7F;
+// The last character of ASCII, as a cell holds it.
+pub(crate) const LAST_ASCII: u64 = 0x7F;
 pub(crate) const LAST_C1: u32 = 0x9F;
 
 // The table of widths: a character's page is its number less its
