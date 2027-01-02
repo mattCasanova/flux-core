@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
-use crate::cell::Cell;
+use crate::cell::{Cell, Kind};
 use crate::rows::{NoSuchPlace, Rows};
 use crate::slots::Slots;
 
@@ -126,18 +126,37 @@ pub(crate) fn cut_at_the_foot(rows: &mut Rows, by: usize) {
     rows.all_changed = true;
 }
 
-// Every row, those that wait and the screen's, oldest first.
+// Every row, those that wait and the screen's, oldest first. A row
+// that waits comes only as far as it was written: the room at its
+// end is empty, and at twenty thousand rows to copy that room was
+// most of what a new width cost. A row of the screen comes whole,
+// as the cursor may stand in the room at its end.
 //
 // A row with no cells is a fault and is said: left out, every row
 // after it would be counted one too high.
 pub(crate) fn every_row(rows: &Rows) -> Result<Vec<Vec<Cell>>, NoSuchPlace> {
+    let waiting = rows.waiting();
     rows.order
         .iter()
-        .map(|slot| {
-            rows.slots
-                .cells(*slot)
-                .map(<[Cell]>::to_vec)
-                .ok_or(NoSuchPlace)
+        .enumerate()
+        .map(|(at, slot)| {
+            let cells = rows.slots.cells(*slot).ok_or(NoSuchPlace)?;
+            if at >= waiting {
+                return Ok(cells.to_vec());
+            }
+            let written = rows.slots.head(*slot).ok_or(NoSuchPlace)?.written;
+            // Two things are read off a row's last cell: that the
+            // row wraps, and that a wide character has no room for
+            // its second half. A cell before the row's end may be
+            // left marked as wrapping by an earlier new width, and a
+            // wide character's second cell may be an empty one. An
+            // empty cell more keeps either from being the last.
+            let read_as_the_last = written
+                .checked_sub(1)
+                .and_then(|last| cells.get(last))
+                .is_some_and(|last| last.wraps() || last.kind() == Kind::Wide);
+            let kept = (written + usize::from(read_as_the_last)).min(cells.len());
+            cells.get(..kept).map(<[Cell]>::to_vec).ok_or(NoSuchPlace)
         })
         .collect()
 }

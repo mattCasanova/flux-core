@@ -127,6 +127,12 @@ fn narrowed(
     cursor: &mut Cursor,
     after: &mut Vec<Vec<Cell>>,
 ) -> Option<Vec<Cell>> {
+    // A row no longer than the new width, as nearly every row that
+    // waits is, stays as it is.
+    if rest.len() <= columns && !(below == under(on_screen, cursor) && cursor.column > columns) {
+        after.push(rest);
+        return None;
+    }
     let mut from = 0;
     loop {
         let mut row = next_piece(&mut rest, &mut from, columns);
@@ -237,7 +243,7 @@ pub(crate) fn wider(laid: &mut Laid, columns: usize) {
         after.push(row);
     }
     laid.rows = after;
-    settled(laid, owed, columns);
+    settled(laid, owed);
 }
 
 // The cursor goes back with the cells pulled from before it, onto
@@ -279,10 +285,11 @@ fn pulled(last: &mut Vec<Cell>, row: &mut Vec<Cell>, columns: usize) -> usize {
     }
 }
 
-// The screen is filled where rows were joined away, the cursor is
-// put on its row by cutting rows at the foot, and every row is as
-// long as the screen is wide.
-fn settled(laid: &mut Laid, owed: usize, columns: usize) {
+// The screen is filled where rows were joined away, and the cursor
+// is put on its row by cutting rows at the foot. A row may be left
+// shorter than the screen is wide: the room at its end is empty
+// wherever the rows are put (`moved::relaid`).
+fn settled(laid: &mut Laid, owed: usize) {
     let on_screen = laid.on_screen;
     let cursor = &mut laid.cursor;
     let rows = &mut laid.rows;
@@ -295,10 +302,5 @@ fn settled(laid: &mut Laid, owed: usize, columns: usize) {
         let short = owed.saturating_sub(available);
         rows.truncate(rows.len() + short - owed);
         cursor.row = cursor.row.saturating_sub(short);
-    }
-    for row in rows {
-        if row.len() < columns {
-            row.resize(columns, Cell::EMPTY);
-        }
     }
 }
