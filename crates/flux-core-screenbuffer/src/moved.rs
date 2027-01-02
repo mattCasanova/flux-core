@@ -21,6 +21,17 @@ pub(crate) fn up(
     if stretch.is_empty() || stretch.end > rows.on_screen {
         return Err(NoSuchPlace);
     }
+    // A line feed at the foot of a whole screen, which is nearly
+    // every scroll there is: the screen's first row is already where
+    // the newest row that waits belongs, and the new row goes at the
+    // list's end. Nothing else moves.
+    if by == 1 && keep && stretch.start == 0 && stretch.end == rows.on_screen {
+        let new = rows.slots.fresh(blank);
+        rows.order.push_back(new);
+        rows.most_waiting = rows.most_waiting.max(rows.waiting());
+        rows.all_changed = true;
+        return Ok(());
+    }
     let by = by.min(stretch.len());
     let waiting = rows.waiting();
     for _ in 0..by {
@@ -42,7 +53,14 @@ pub(crate) fn up(
         let new = rows.slots.fresh(blank);
         // A row kept is one more above the screen.
         let above = waiting + usize::from(keep);
-        rows.order.insert(above + stretch.end - 1, new);
+        // At the foot of the whole screen that is the list's end,
+        // where nothing moves to make room.
+        let at = above + stretch.end - 1;
+        if at == rows.order.len() {
+            rows.order.push_back(new);
+        } else {
+            rows.order.insert(at, new);
+        }
     }
     rows.most_waiting = rows.most_waiting.max(rows.waiting());
     rows.all_changed = true;

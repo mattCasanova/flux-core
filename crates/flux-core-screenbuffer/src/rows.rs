@@ -228,6 +228,24 @@ impl Rows {
         self.slots.write_run(slot, column, run, pen)
     }
 
+    // As `write_within`, with whoever writes told whether the whole
+    // stretch is empty cells.
+    //
+    // # Errors
+    //
+    // `NoSuchPlace` where the screen has no such row, or the stretch
+    // ends past its width.
+    #[inline]
+    pub fn write_ahead<Write: FnOnce(&mut [Cell], bool) -> usize>(
+        &mut self,
+        row: usize,
+        columns: Range<usize>,
+        write: Write,
+    ) -> Result<usize, NoSuchPlace> {
+        let slot = self.slot_of(row).ok_or(NoSuchPlace)?;
+        self.slots.write_ahead(slot, columns, write)
+    }
+
     // One cell of the screen stored over an ordinary one: false, and
     // nothing stored, where the cell under it is not.
     //

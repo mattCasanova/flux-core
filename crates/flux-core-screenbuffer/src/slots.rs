@@ -163,6 +163,32 @@ impl Slots {
         self.stored(slot, column..end)
     }
 
+    // As `write_within`, and whoever writes is told whether every
+    // cell of the stretch is the empty cell, as all are past what
+    // was written of a row: a line written from its start on a new
+    // row is, and then no cell needs looking at before it is stored
+    // over.
+    #[inline]
+    pub(crate) fn write_ahead<Write: FnOnce(&mut [Cell], bool) -> usize>(
+        &mut self,
+        slot: usize,
+        columns: Range<usize>,
+        write: Write,
+    ) -> Result<usize, NoSuchPlace> {
+        let start = columns.start;
+        let empty = self.heads.get(slot).ok_or(NoSuchPlace)?.written <= start;
+        let cells = self
+            .cells_mut(slot)
+            .and_then(|cells| cells.get_mut(columns))
+            .ok_or(NoSuchPlace)?;
+        let most = cells.len();
+        let written = write(cells, empty).min(most);
+        if written > 0 {
+            self.stored(slot, start..start + written)?;
+        }
+        Ok(written)
+    }
+
     // One cell stored over an ordinary one, with the row found once
     // and nothing made of the stretch it is in. False, and nothing
     // stored, where the cell under it is some part of a wide
@@ -239,12 +265,16 @@ impl Slots {
     // An empty slot: one given back before, or one of a new block.
     // The two steps of emptying in this order: the cells before
     // `written` are zeroed, and then `written` is nothing.
+    #[inline]
     pub(crate) fn take(&mut self) -> usize {
         let slot = self.free.pop().unwrap_or_else(|| self.a_block_more());
         let written = self.heads.get(slot).map_or(0, |head| head.written);
-        if let Some(used) = self
-            .cells_mut(slot)
-            .and_then(|cells| cells.get_mut(..written))
+        // A row nothing was written to, as a blank line's is, has
+        // nothing to empty.
+        if written > 0
+            && let Some(used) = self
+                .cells_mut(slot)
+                .and_then(|cells| cells.get_mut(..written))
         {
             used.fill(Cell::EMPTY);
         }
@@ -257,6 +287,8 @@ impl Slots {
     // A block's worth of slots more, and the first of them: those of
     // a block whose cells went back, where there is one, and else of
     // a new block.
+    #[cold]
+    #[inline(never)]
     fn a_block_more(&mut self) -> usize {
         let a_block = self.a_block();
         let cells = vec![Cell::EMPTY; a_block * self.columns];
@@ -314,6 +346,7 @@ impl Slots {
 
     // A slot taken and filled with `blank`, where that is not the
     // empty cell: a row scrolled in under a pen with a background.
+    #[inline]
     pub(crate) fn fresh(&mut self, blank: Cell) -> usize {
         let slot = self.take();
         if !blank.is_empty() {

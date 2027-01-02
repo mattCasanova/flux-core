@@ -87,8 +87,12 @@ fn straight(buffer: &mut ScreenBuffer, run: &[u8]) -> usize {
     let pen = buffer.cursor.pen;
     let written = buffer
         .rows
-        .write_within(row, column..column + most, |cells| {
-            let fits = fits(cells, column);
+        .write_ahead(row, column..column + most, |cells, empty| {
+            let fits = if empty {
+                cells.len()
+            } else {
+                fits(cells, column)
+            };
             for (cell, byte) in cells.iter_mut().zip(run).take(fits) {
                 *cell = pen.lettered_ascii(*byte);
             }
