@@ -739,6 +739,67 @@ fn what_a_caller_does_leaves_what_flux_s_own_hands_leave() {
     assert!(done.iter().all(|times| *times > seeds() / 12), "{done:?}");
 }
 
+// Flux does none of this with the other screen in front, and the
+// core must still stand it: whatever a caller does there is done to
+// that screen alone. The main screen behind it, the rows that wait
+// above and where its cursors were left come back as they were, as
+// on a twin that no caller touched.
+#[test]
+fn what_a_caller_does_with_the_other_screen_in_front_leaves_the_main_one() {
+    let mut done = 0_u64;
+    for seed in 0..seeds() {
+        let (columns, rows) = SIZES[usize::try_from(seed).expect("small") % SIZES.len()];
+        let mut before = written(seed.wrapping_add(4_300_000), 40);
+        let after = joined(&before.split_off(30));
+        let (which, pick) = (seed / 7 % 6, usize::try_from(seed / 42).expect("small"));
+        let mut touched = Core::new(columns, rows);
+        let mut twin = Core::new(columns, rows);
+        for core in [&mut touched, &mut twin] {
+            core.read(&joined(&before));
+            core.read(b"\x1b[?1049h");
+            core.read(&after);
+        }
+        if touched.buffer().behind().is_none() {
+            continue;
+        }
+        done += 1;
+        let buffer = touched.buffer_mut();
+        let cursor = buffer.cursor();
+        match which {
+            0 => buffer.line_starts_at(cursor.row),
+            1 => buffer.cursor_to_row(pick % rows),
+            2 => {
+                assert_eq!(
+                    buffer.bring_down(pick),
+                    0,
+                    "seed {seed}: no row waits there"
+                );
+                buffer.put_cursor(pick % rows, pick / 3 % columns);
+            }
+            3 => buffer.put_cursor(pick / 2 % rows, pick / 3 % columns),
+            4 => drop(touched.take_from_the_top(pick % (rows + 1))),
+            _ => {
+                let count = touched.buffer().last_written();
+                drop(touched.take_from_the_top(count));
+                touched.buffer_mut().leave_empty();
+            }
+        }
+        assert_eq!(touched.buffer().faults(), 0, "seed {seed}");
+        for core in [&mut touched, &mut twin] {
+            core.read(b"\x1b[?1049l");
+        }
+        assert_eq!(touched.buffer().faults(), 0, "seed {seed}");
+        let found = touched.held().differences(&twin.held());
+        assert!(
+            found.is_empty(),
+            "seed {seed}, {columns} by {rows}, doing {which} with {pick}: {}\nthen {}\n{found:#?}",
+            shown(&joined(&before)),
+            shown(&after)
+        );
+    }
+    assert!(done > seeds() / 2, "{done}");
+}
+
 // What a caller does is marked as what a program writes is.
 #[test]
 fn what_a_caller_does_is_marked_changed() {
@@ -875,6 +936,56 @@ fn a_screen_resized_holds_what_the_library_s_holds() {
         panic!(
             "seed {seed}, {columns} by {rows}: {}\n{found:#?}",
             sizes_shown(&least)
+        );
+    }
+}
+
+// New sizes with tens of thousands of rows waiting above the screen,
+// as a flood leaves them: lines that run on at some widths and not
+// at others, every row of them against the library's. Never so many
+// rows that the library drops its oldest, which the core does not.
+#[test]
+fn a_flood_s_rows_resized_are_the_library_s() {
+    const LINES: usize = 20_000;
+    const SIZES_GONE_THROUGH: [(usize, usize); 6] =
+        [(40, 30), (132, 10), (23, 24), (80, 24), (24, 3), (200, 50)];
+    let lines = |seeded: &mut Seeded, count: usize| {
+        let mut bytes = Vec::new();
+        for _ in 0..count {
+            for _ in 0..seeded.next(5) {
+                bytes.extend_from_slice(seeded.one_of(WORDS).as_bytes());
+            }
+            bytes.extend_from_slice(b"\r\n");
+        }
+        bytes
+    };
+    for through in 1..=SIZES_GONE_THROUGH.len() {
+        let mut seeded = Seeded(0x2545_F491_4F6C_DD1D);
+        let mut library = Library::new(80, 24);
+        let mut core = Core::new(80, 24);
+        let flood = lines(&mut seeded, LINES);
+        library.read(&flood);
+        core.read(&flood);
+        for (wide, tall) in SIZES_GONE_THROUGH.into_iter().take(through) {
+            library.resize(wide, tall);
+            core.resize(wide, tall);
+            assert!(
+                (LINES / 2..100_000).contains(&library.waiting()),
+                "{} rows wait at {wide} by {tall}",
+                library.waiting()
+            );
+            let more = lines(&mut seeded, 50);
+            library.read(&more);
+            core.read(&more);
+        }
+        assert_eq!(core.buffer().faults(), 0, "through {through} sizes");
+        let found = core
+            .held()
+            .differences(&library.held().less_what_the_core_leaves_out());
+        assert!(
+            found.is_empty(),
+            "through {through} sizes: {:#?}",
+            found.iter().take(5).collect::<Vec<_>>()
         );
     }
 }
