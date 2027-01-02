@@ -11,7 +11,13 @@ use crate::write::write;
 // character at a time, and the plain way is the judge of the
 // straight one: a test holds a screen with the straight way shut to
 // one with it open.
+#[inline]
 pub(crate) fn ascii(buffer: &mut ScreenBuffer, run: &[u8]) {
+    if let [byte] = run
+        && one_stored(buffer, *byte)
+    {
+        return;
+    }
     let mut rest = run;
     while let Some((&first, after)) = rest.split_first() {
         let straight = straight(buffer, rest);
@@ -26,6 +32,41 @@ pub(crate) fn ascii(buffer: &mut ScreenBuffer, run: &[u8]) {
     }
 }
 
+// One character between two moves of the cursor is most of what a
+// program that draws a screen writes. It is stored with no run made
+// of it, where the straight way would take it and the cell under it
+// is an ordinary one: true where it was.
+#[inline]
+fn one_stored(buffer: &mut ScreenBuffer, byte: u8) -> bool {
+    let (row, column) = (buffer.cursor.row, buffer.cursor.column);
+    if !goes_straight(buffer) || column >= buffer.last_column() {
+        return false;
+    }
+    let cell = buffer.cursor.pen.lettered_ascii(byte);
+    match buffer.rows.store_over_an_ordinary_cell(row, column, cell) {
+        Ok(true) => {
+            buffer.cursor.column += 1;
+            buffer.straight += 1;
+            true
+        }
+        Ok(false) => false,
+        Err(fault) => {
+            buffer.done(Err(fault));
+            false
+        }
+    }
+}
+
+// Whether the straight way may be taken at all: not with a wrap
+// owed, under the line-drawing set, or while a program is inserting.
+#[inline]
+fn goes_straight(buffer: &ScreenBuffer) -> bool {
+    buffer.quick
+        && !buffer.cursor.wrap_owed
+        && !buffer.modes.has(Modes::INSERT)
+        && buffer.cursor.charsets.get(buffer.in_use) == Some(&Charset::Ascii)
+}
+
 // As many of a run's bytes as fit are written straight from the
 // cursor on, and how many that was.
 //
@@ -33,12 +74,9 @@ pub(crate) fn ascii(buffer: &mut ScreenBuffer, run: &[u8]) {
 // never leaves a wrap owed and never touches a row's wrap. It is not
 // taken with a wrap owed, under the line-drawing set, or while a
 // program is inserting.
+#[inline]
 fn straight(buffer: &mut ScreenBuffer, run: &[u8]) -> usize {
-    if !buffer.quick
-        || buffer.cursor.wrap_owed
-        || buffer.modes.has(Modes::INSERT)
-        || buffer.cursor.charsets.get(buffer.in_use) != Some(&Charset::Ascii)
-    {
+    if !goes_straight(buffer) {
         return 0;
     }
     let (row, column) = (buffer.cursor.row, buffer.cursor.column);
@@ -50,15 +88,6 @@ fn straight(buffer: &mut ScreenBuffer, run: &[u8]) -> usize {
     let written = buffer
         .rows
         .write_within(row, column..column + most, |cells| {
-            // One character between two moves of the cursor is most
-            // of what a program that draws a screen writes: it is
-            // stored with no run made of it.
-            if let ([cell], Some(byte)) = (&mut *cells, run.first())
-                && cell.kind_bits() == 0
-            {
-                *cell = pen.lettered_ascii(*byte);
-                return 1;
-            }
             let fits = fits(cells, column);
             for (cell, byte) in cells.iter_mut().zip(run).take(fits) {
                 *cell = pen.lettered_ascii(*byte);

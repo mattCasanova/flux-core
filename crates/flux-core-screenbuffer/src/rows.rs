@@ -228,6 +228,23 @@ impl Rows {
         self.slots.write_run(slot, column, run, pen)
     }
 
+    // One cell of the screen stored over an ordinary one: false, and
+    // nothing stored, where the cell under it is not.
+    //
+    // # Errors
+    //
+    // `NoSuchPlace` where the screen has no such row or column.
+    #[inline]
+    pub fn store_over_an_ordinary_cell(
+        &mut self,
+        row: usize,
+        column: usize,
+        cell: Cell,
+    ) -> Result<bool, NoSuchPlace> {
+        let slot = self.slot_of(row).ok_or(NoSuchPlace)?;
+        self.slots.store_over_an_ordinary_cell(slot, column, cell)
+    }
+
     // A stretch of a row handed over to be written from its start
     // on. How many cells were written comes back, and must be told
     // truly: cells written past that count may be left on a row
@@ -237,6 +254,7 @@ impl Rows {
     //
     // `NoSuchPlace` where the screen has no such row, or the stretch
     // ends past its width.
+    #[inline]
     pub fn write_within<Write: FnOnce(&mut [Cell]) -> usize>(
         &mut self,
         row: usize,

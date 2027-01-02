@@ -163,9 +163,43 @@ impl Slots {
         self.stored(slot, column..end)
     }
 
+    // One cell stored over an ordinary one, with the row found once
+    // and nothing made of the stretch it is in. False, and nothing
+    // stored, where the cell under it is some part of a wide
+    // character or an edge's spare.
+    #[inline]
+    pub(crate) fn store_over_an_ordinary_cell(
+        &mut self,
+        slot: usize,
+        column: usize,
+        cell: Cell,
+    ) -> Result<bool, NoSuchPlace> {
+        if column >= self.columns {
+            return Err(NoSuchPlace);
+        }
+        // Neither can pass what a block holds: a slot's place in
+        // its block is under a block's rows, and the column under a
+        // row's.
+        let at = (slot & (self.a_block() - 1))
+            .wrapping_mul(self.columns)
+            .wrapping_add(column);
+        let under = self
+            .blocks
+            .get_mut(slot >> self.block_shift)
+            .and_then(|cells| cells.get_mut(at))
+            .ok_or(NoSuchPlace)?;
+        if under.kind_bits() != 0 {
+            return Ok(false);
+        }
+        *under = cell;
+        self.stored(slot, column..column.wrapping_add(1))?;
+        Ok(true)
+    }
+
     // A stretch of a row handed over to be written from its start
     // on; how many cells were written comes back. The row is found
     // once for a run, to be looked at and written both.
+    #[inline]
     pub(crate) fn write_within<Write: FnOnce(&mut [Cell]) -> usize>(
         &mut self,
         slot: usize,
